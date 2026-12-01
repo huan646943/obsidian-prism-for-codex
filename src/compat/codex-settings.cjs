@@ -200,6 +200,15 @@
       scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
     }, { capture: true, passive: true, signal: listeners.signal });
     const getLang = () => i18n.normalizeLanguage(get('language') === 'auto' ? navigator.language : get('language'), 'en');
+    const quotaLabels = {
+      en: 'Codex quota', 'zh-CN': 'Codex 额度', 'zh-TW': 'Codex 額度',
+      ja: 'Codex の利用枠', ko: 'Codex 사용 한도', es: 'Cuota de Codex',
+      fr: 'Quota Codex', de: 'Codex-Kontingent', tr: 'Codex kotası',
+    };
+    const aboutLabels = {
+      en: 'About', 'zh-CN': '关于', 'zh-TW': '關於',
+      ja: '情報', ko: '정보', es: 'Acerca de', fr: 'À propos', de: 'Info', tr: 'Hakkında',
+    };
     const caretLabels = {
       'zh-CN': ['主题光标', '输入框聚焦时使用 2 px 光标。输入法和补全沿用 Codex 原生光标。'],
       'zh-TW': ['主題游標', '輸入框取得焦點時使用 2 px 游標。輸入法和補全沿用 Codex 原生游標。'],
@@ -213,31 +222,20 @@
     const uiText = lang => {
       const [setSmoothCaretTitle, setSmoothCaretDesc] = caretLabels[lang] ||
         ['Theme caret', 'Use a 2 px caret in the focused editor. Codex draws its own caret during composition and completions.'];
-      return { ...root.__agCsLocales.getUiStrings(lang), setSmoothCaretTitle, setSmoothCaretDesc };
+      return { ...root.__agCsLocales.getUiStrings(lang), subTabAbout: aboutLabels[lang] ?? aboutLabels.en,
+        setSmoothCaretTitle, setSmoothCaretDesc };
     };
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('data-prism-codex-settings-trigger', '');
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-controls', 'prism-codex-settings');
-    const svgNamespace = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(svgNamespace, 'svg');
+    const icon = document.createElement('img');
     icon.setAttribute('data-prism-codex-settings-icon', '');
     icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('viewBox', '0 0 20 20');
-    for (const [color, outline] of [
-      ['cyan', 'M10 2.7 2.6 15.7 10 11.4Z'],
-      ['violet', 'M10 2.7 10 11.4 17.4 15.7Z'],
-      ['blue', 'M10 11.4 2.6 15.7H17.4Z'],
-    ]) {
-      const facet = document.createElementNS(svgNamespace, 'path');
-      facet.setAttribute('data-prism-codex-facet', color);
-      facet.setAttribute('d', outline);
-      icon.append(facet);
-    }
-    const outline = document.createElementNS(svgNamespace, 'path');
-    outline.setAttribute('d', 'M10 2.7 17.4 15.7H2.6L10 2.7Zm0 0v8.7m0 0 7.4 4.3m-7.4-4.3-7.4 4.3');
-    icon.append(outline);
+    icon.alt = '';
+    icon.draggable = false;
+    icon.src = root.__codexPrismIconUrl;
     button.append(icon);
     const more = document.createElement('button');
     more.type = 'button';
@@ -372,6 +370,8 @@
       body.tabIndex = 0;
       groups.before(body);
       body.append(groups, footer);
+      const allTab = tablist.querySelector('[data-ag-cs-subtab="all"]');
+      if (allTab) tablist.prepend(allTab);
       const tabs = [...tablist.querySelectorAll('[role="tab"]')];
       function syncTabStops() {
         for (const tab of tabs) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
@@ -408,16 +408,18 @@
       for (const card of mountPoint.querySelectorAll('.ag-cs-settings-card:empty')) card.remove();
       const about = mountPoint.querySelector('[data-ag-cs-about]');
       for (const child of about?.children ? [...about.children] : []) {
-        if (!child.matches('.ag-cs-about-origin, .ag-cs-about-credits-title, .ag-cs-about-credits, .ag-cs-about-license, .ag-cs-about-disclaimer')) child.remove();
+        if (!child.matches('.ag-cs-about-project, .ag-cs-about-license')) child.remove();
       }
-      if (about && !about.querySelector('.ag-cs-about-origin')) {
-        const credit = document.createElement('a');
-        credit.className = 'ag-cs-about-origin';
-        credit.textContent = 'Obsidian Prism · RMvdesi';
-        credit.href = 'https://github.com/RMvdesi/obsidian-prism';
-        credit.target = '_blank';
-        credit.rel = 'noopener noreferrer';
-        about.prepend(credit);
+      if (about && !about.querySelector('.ag-cs-about-project')) {
+        const project = document.createElement('a');
+        project.className = 'ag-cs-about-project';
+        project.textContent = 'obsidian-prism-for-codex';
+        project.href = 'https://github.com/huan646943/obsidian-prism-for-codex';
+        project.target = '_blank';
+        project.rel = 'noopener noreferrer';
+        about.prepend(project);
+        const summary = about.querySelector('.ag-cs-about-license summary');
+        summary?.append(' · Obsidian Prism / RMvdesi');
       }
       for (const group of mountPoint.querySelectorAll('[data-ag-cs-group]')) {
         if (group.querySelector('[data-ag-cs-row], [data-testid="prism-wallpaper-slot"], [data-ag-cs-about]')) continue;
@@ -518,6 +520,7 @@
     localize();
     return {
       get, getLang, sync, render,
+      getQuotaLabel: () => quotaLabels[getLang()] ?? quotaLabels.en,
       syncWallpaperSurface: wallpaper.setSurface,
       applyPresentation() {
         syncNavigation(button.closest('[data-app-shell-page-sidebar]'));

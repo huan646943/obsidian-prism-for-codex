@@ -56,6 +56,7 @@ aside[data-app-shell-page-sidebar]{position:absolute;left:0;top:0;width:180px;z-
 .Greeting-fixture svg{width:20px;height:20px;fill:currentColor}
 [data-app-action-sidebar-thread-row] [role=status]{position:static}
 #effort-menu{position:absolute;top:8px;left:8px;width:200px;height:24px;z-index:50}
+input[type=range]{appearance:none;background:transparent}
 .Range-CJS9gM{position:relative;display:block;width:90%;height:18px;overflow:hidden}
 #warning{position:absolute;inset:auto 0 100%;padding:8px;background:#443624;z-index:8}
 #warning a{color:#eff6ff}
@@ -315,7 +316,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     css += upstream.slice(settingsStart, start).replace('html[data-ag-cs-style] ', '#prism-codex-settings ');
   }
   const runtime = asset('src/compat/codex-runtime.cjs');
-  const settings = asset('src/compat/codex-settings.cjs');
+  const iconUrl = 'data:image/svg+xml;base64,' + readFileSync(new URL('../assets/logo.svg', import.meta.url)).toString('base64');
+  const settings = (resources ? '' : `globalThis.__codexPrismIconUrl = ${JSON.stringify(iconUrl)};\n`) +
+    asset('src/compat/codex-settings.cjs');
   const [preload] = runtime.split('\n// Full renderer adapter.');
   const modules = [
     'vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'vendor/pulse-dashboard/inline-fallback.js',
@@ -820,6 +823,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(`['context-week-quota','context-speed','context-cache'].map(id =>
     (${card}).querySelector('#'+id).textContent)`), ['70%', '—', '98.9%']);
   await delay(110);
+  assert.match(await evaluate(`(${card}).querySelector('[data-ag-pulse-quota-title]')?.textContent`),
+    /^Codex (额度|quota)$/, 'Codex shows its shared quota without the upstream model-family label');
   const vial = await evaluate(`(() => {
     const debug = window.__agCsPulseBridgeInst.getDebugState();
     const panel = (${card});
@@ -924,7 +929,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return {
       shape: [a.width, a.height, getComputedStyle(entry).borderRadius, mark?.width, mark?.height],
       ring: [ring.borderRadius, ring.borderWidth, ring.pointerEvents],
-      prismOutline: icon?.firstElementChild?.getAttribute('d')?.startsWith('M10 2.7') === true,
+      usesInstallerArt: icon?.tagName === 'IMG' && icon.src === ${JSON.stringify(iconUrl)},
       aligned: Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 1,
       gap: Math.round(b.top - a.bottom),
       sibling: entry.nextElementSibling === quota,
@@ -934,9 +939,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       decorative: entry.firstElementChild.getAttribute('aria-hidden') === 'true' && !entry.textContent,
     };
   })()`;
-  const expectedRail = { shape: [36, 36, '50%', 20, 20], ring: ['50%', '1px', 'none'],
-    prismOutline: true, aligned: true, gap: 8, sibling: true, count: 1, type: 'dialog', accessible: true, decorative: true };
-  assert.deepEqual(await evaluate(railGeometry), expectedRail, 'settings docks above the native quota ring with an accessible, neutral icon');
+  const expectedRail = { shape: [36, 36, '50%', 24, 24], ring: ['50%', '1px', 'none'],
+    usesInstallerArt: true, aligned: true, gap: 8, sibling: true, count: 1, type: 'dialog', accessible: true, decorative: true };
+  assert.deepEqual(await evaluate(railGeometry), expectedRail, 'settings docks above the native quota ring with the installer icon');
   await click(railQuota);
   assert.equal(await evaluate(`(${railQuota}).getAttribute('aria-expanded') === 'true' && !(${dialog}).open`), true);
   await click(railQuota);
@@ -991,14 +996,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const mark = await evaluate(`(() => {
       const icon = (${trigger}).querySelector('[data-prism-codex-settings-icon]');
       const r = icon.getBoundingClientRect();
-      const fills = [...icon.querySelectorAll('[data-prism-codex-facet]')].map(facet => getComputedStyle(facet).fill);
-      return { x: Math.floor(r.left), y: Math.floor(r.top), fills, animations: icon.getAnimations({ subtree:true }).length };
+      return { x: Math.round(r.left), y: Math.round(r.top), loaded: icon.complete && icon.naturalWidth > 0,
+        animations: icon.getAnimations().length };
     })()`);
-    assert.equal(new Set(mark.fills).size, 3, 'the icon has three static refracted faces in ' + theme);
+    assert.equal(mark.loaded, true, 'the installer icon loads in ' + theme);
     assert.equal(mark.animations, 0);
-    const pixelsInMark = [];
-    for (const [x,y] of [[7,11], [12,11], [10,14]]) pixelsInMark.push(await pixels(mark.x+x,mark.y+y,1,1));
-    assert.equal(new Set(pixelsInMark.map(color => color.join('/'))).size, 3, 'the visible mark is colored in ' + theme);
+    const rgba = await pixels(mark.x, mark.y, 24, 24);
+    const colors = Array.from({ length: rgba.length / 4 }, (_, index) => rgba.slice(index * 4, index * 4 + 3));
+    assert.ok(colors.some(([red, green, blue]) => red > 225 && green > 225 && blue > 225), 'white facet is visible in ' + theme);
+    assert.ok(colors.some(([red, green, blue]) => red > 210 && green > 140 && blue < 100), 'yellow facet is visible in ' + theme);
+    assert.ok(colors.some(([red, green, blue]) => red > 165 && green < 118 && blue < 118), 'red facet is visible in ' + theme);
     if (process.env.PRISM_TEST_SETTINGS_RAIL_PREFIX) {
       const bounds = await evaluate(`(() => {
         const first = (${trigger}).getBoundingClientRect(), last = (${railQuota}).getBoundingClientRect();
@@ -1021,19 +1028,29 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   assert.equal(await evaluate(`(${dialog}).contains(document.activeElement)`), true, 'native dialog acquires focus');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-subtab]')].map(tab => tab.dataset.agCsSubtab)`),
-    ['appearance', 'interaction', 'modules', 'beta', 'about', 'all']);
+    ['all', 'appearance', 'interaction', 'modules', 'beta', 'about']);
   assert.equal(await evaluate(`Boolean((${dialog}).querySelector(
     '[data-ag-cs-group="thought"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
   'unavailable host options are removed from the settings dialog');
   await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').getAttribute('aria-selected')`), 'true');
-  const attribution = await evaluate(`(() => {
-    const credit = document.querySelector('.ag-cs-about-origin');
-    const license = document.querySelector('.ag-cs-about-license');
-    return [credit?.textContent, credit?.href, Boolean(credit?.getClientRects().length),
-      Boolean(license?.getClientRects().length)];
+  const aboutLinks = await evaluate(`(() => {
+    const about = document.querySelector('[data-ag-cs-about]');
+    const license = about.querySelector('.ag-cs-about-license');
+    return {
+      links: [...about.querySelectorAll('a[href]')].map(link => [link.textContent, link.href, link.target, link.rel]),
+      creditsGrid: Boolean(about.querySelector('.ag-cs-about-credits-title, .ag-cs-about-credits')),
+      attribution: license.querySelector('summary').textContent.includes('Obsidian Prism / RMvdesi'),
+      licenseText: license.querySelector('pre').textContent.includes('THIRD_PARTY_NOTICES.md'),
+      licenseOpen: license.open,
+    };
   })()`);
-  assert.deepEqual(attribution, ['Obsidian Prism · RMvdesi', 'https://github.com/RMvdesi/obsidian-prism', true, true]);
+  assert.deepEqual(aboutLinks, {
+    links: [['obsidian-prism-for-codex', 'https://github.com/huan646943/obsidian-prism-for-codex', '_blank', 'noopener noreferrer']],
+    creditsGrid: false, attribution: true, licenseText: true, licenseOpen: false,
+  });
+  await click(`document.querySelector('.ag-cs-about-license summary')`);
+  assert.equal(await evaluate(`document.querySelector('.ag-cs-about-license').open`), true);
   await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
   if (process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });
@@ -1098,6 +1115,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate('document.activeElement.getAttribute("aria-selected")'), 'true');
   assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '2px', 'keyboard focus remains visible');
   await key('Home', 36);
+  assert.equal(await evaluate('document.activeElement.dataset.agCsSubtab'), 'all');
+  await key('End', 35);
+  assert.equal(await evaluate('document.activeElement.dataset.agCsSubtab'), 'about');
+  await key('ArrowRight', 39);
+  assert.equal(await evaluate('document.activeElement.dataset.agCsSubtab'), 'all');
+  await key('ArrowRight', 39);
   assert.equal(await evaluate(`document.activeElement.dataset.agCsSubtab`), 'appearance');
   const settingsLayout = `(() => {
     const dialog = (${dialog});
@@ -1455,9 +1478,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   const saved = await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings"))');
   assert.equal(saved.cornerStyle, undefined);
   assert.equal(saved.hostLocalization, undefined);
+  const aboutTab = `(${dialog}).querySelector('[data-ag-cs-subtab="about"]')`;
+  const aboutLabels = { 'zh-CN': '关于', en: 'About' };
   for (const lang of ['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'tr', 'en']) {
     assert.equal(await pick('language', lang), true);
     assert.equal(await evaluate(`(${dialog}).querySelector('#ag-cs-settings-sec').dataset.agCsLang`), lang);
+    if (aboutLabels[lang]) assert.equal(await evaluate(`(${aboutTab}).textContent`), aboutLabels[lang]);
   }
   if (process.env.PRISM_TEST_SETTINGS_INVENTORY) {
     const inventory = await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-group]')].map(group => [
@@ -2005,10 +2031,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         const slider = getComputedStyle(${wallpaperSelector('opacity')});
         const card = getComputedStyle(document.querySelector('[data-testid="prism-wallpaper-card"]'));
         const input = getComputedStyle(${wallpaperSelector('path-input')});
-        return { scheme:slider.colorScheme, apply:apply.backgroundColor, clear:clear.backgroundColor,
+        return { scheme:slider.colorScheme, appearance:slider.appearance, apply:apply.backgroundColor, clear:clear.backgroundColor,
           input:input.backgroundColor, card:card.backgroundColor, accent:slider.accentColor };
       })()`);
       assert.equal(pair.scheme, theme, 'native slider follows the selected theme');
+      assert.equal(pair.appearance, 'auto', 'the native range track survives the host reset');
       assert.notEqual(pair.apply, pair.clear, 'the primary action is distinguishable');
       assert.notEqual(pair.input, pair.card, 'the filename field is distinguishable');
       assert.notEqual(pair.accent, 'auto');

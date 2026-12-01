@@ -354,7 +354,7 @@
       if (limit.minutes === fiveHours) windows['5h'] = entry;
       if (limit.minutes === week) windows.weekly = entry;
     }
-    return Object.keys(windows).length ? [{ id: 'openai', name: 'Codex', windows }] : [];
+    return Object.keys(windows).length ? [{ id: 'codex', get name() { return settings.getQuotaLabel(); }, windows }] : [];
   }
 
   function makeSnapshot(current) {

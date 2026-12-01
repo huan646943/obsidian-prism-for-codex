@@ -447,19 +447,8 @@ html[data-ag-cs-chat-font] :is([data-turn-response], [data-user-message-bubble],
 }
 [data-prism-codex-settings-docked] { align-self: center; margin: 0; }
 [data-prism-codex-settings-icon] {
-  --prism-icon-cyan: #64c8da; --prism-icon-violet: #ad94f3; --prism-icon-blue: #748ee9;
-  --prism-icon-outline: #b2c3ef;
-  inline-size: 20px; block-size: 20px; pointer-events: none;
-  fill: none; stroke: var(--prism-icon-outline); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
+  display: block; inline-size: 24px; block-size: 24px; pointer-events: none;
 }
-html[data-ag-cs-theme="light"] [data-prism-codex-settings-icon] {
-  --prism-icon-cyan: #2796ad; --prism-icon-violet: #856dce; --prism-icon-blue: #5d78ce;
-  --prism-icon-outline: #4d5c9a;
-}
-[data-prism-codex-settings-icon] [data-prism-codex-facet] { stroke: none; fill-opacity: .86; }
-[data-prism-codex-facet="cyan"] { fill: var(--prism-icon-cyan); }
-[data-prism-codex-facet="violet"] { fill: var(--prism-icon-violet); }
-[data-prism-codex-facet="blue"] { fill: var(--prism-icon-blue); }
 [data-prism-codex-settings-trigger]:is(:hover, :active):not(:disabled) { background: var(--prism-pill); }
 [data-prism-codex-settings-trigger]:disabled { opacity: .45; cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
@@ -639,6 +628,8 @@ html[data-ag-cs-theme="light"] #prism-codex-settings {
   color-scheme: light;
   --settings-selected: #bed5fa; --settings-selected-ink: #153061;
 }
+/* The host's appearance reset leaves only the thumb of the upstream range control. */
+#prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-range { appearance: auto; }
 #prism-codex-settings #ag-cs-settings-sec [role="group"]:not([data-ui-kind="switch"]) {
   padding: 2px; border: 0; border-radius: 8px; background: var(--settings-control);
   position: relative; box-shadow: none; max-inline-size: 100%; box-sizing: border-box;

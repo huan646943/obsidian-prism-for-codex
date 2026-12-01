@@ -40,12 +40,11 @@ const resources = path.join(contents, 'Resources');
 const source = path.join(temporary, 'Prism-for-Codex-source');
 const dmg = path.join(output, 'Prism-for-Codex-macOS-universal.dmg');
 
-function buildAppIcon() {
+function buildAppIcon(svg) {
   const iconset = path.join(temporary, 'AppIcon.iconset');
   fs.mkdirSync(iconset);
-  const vector = fs.readFileSync(path.join(root, iconSource), 'utf8');
   const rasterSource = path.join(temporary, 'AppIcon.svg');
-  fs.writeFileSync(rasterSource, vector.replace(/width="\d+" height="\d+"/, 'width="1024" height="1024"'));
+  fs.writeFileSync(rasterSource, svg.replace(/width="\d+" height="\d+"/, 'width="1024" height="1024"'));
   for (const size of [16, 32, 128, 256, 512]) {
     for (const scale of [1, 2]) {
       const pixels = String(size * scale);
@@ -64,7 +63,13 @@ try {
   for (const asset of assets) fs.copyFileSync(path.join(root, asset), path.join(resources, path.basename(asset)));
   const settingsFile = path.join(resources, 'codex-settings.cjs');
   const settingsCode = fs.readFileSync(settingsFile, 'utf8');
-  fs.writeFileSync(settingsFile, `globalThis.__codexPrismVersion = ${JSON.stringify(version)};\n${settingsCode}`);
+  const iconSvg = fs.readFileSync(path.join(root, iconSource), 'utf8');
+  const iconUrl = 'data:image/svg+xml;base64,' + Buffer.from(iconSvg).toString('base64');
+  fs.writeFileSync(settingsFile, [
+    `globalThis.__codexPrismVersion = ${JSON.stringify(version)};`,
+    `globalThis.__codexPrismIconUrl = ${JSON.stringify(iconUrl)};`,
+    settingsCode,
+  ].join('\n'));
   const upstreamCSS = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
   const studioStart = upstreamCSS.indexOf('.ag-cs-home-panel-seat{');
   const studioEnd = upstreamCSS.indexOf('[data-ag-cs-prism-box="1"]{--ag-px:', studioStart);
@@ -108,7 +113,7 @@ try {
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 `);
-  buildAppIcon();
+  buildAppIcon(iconSvg);
   fs.symlinkSync('/Applications', path.join(image, 'Applications'));
   run('codesign', ['--force', '--sign', '-', app]);
   run('codesign', ['--verify', '--strict', app]);
