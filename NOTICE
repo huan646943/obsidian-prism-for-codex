@@ -1,8 +1,8 @@
 Obsidian Prism (黑曜棱镜) — Optical UI, Motion & Thought Suite for Antigravity
 Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)
 
-Prism for Codex is an independent GPL-3.0-only derivative for macOS by
-huan646943 (https://github.com/huan646943/prism-for-codex). Modified on
+obsidian-prism-for-codex is an independent GPL-3.0-only derivative for macOS by
+huan646943 (https://github.com/huan646943/obsidian-prism-for-codex). Modified on
 2026-12-01 from Obsidian Prism v1.0.9-beta.2, upstream commit
 bf64fdc9ced2e485b60816e334601a565e1e144b. Changes include the Codex host
 adapter, macOS installer, adapted Prism components, and regression tests.

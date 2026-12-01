@@ -1,6 +1,6 @@
-# Prism for Codex on macOS
+# obsidian-prism-for-codex on macOS
 
-Prism for Codex is an independent GPL-3.0-only port of Obsidian Prism for the macOS Codex desktop app. It uses the upstream Home Studio, glyph field, conversation aura, pixel companions, settings, and Pulse Dashboard. A per-user LaunchAgent connects to the Codex renderer over a per-launch loopback CDP port.
+obsidian-prism-for-codex is an independent GPL-3.0-only port of Obsidian Prism for the macOS Codex desktop app. It uses the upstream Home Studio, glyph field, conversation aura, pixel companions, settings, and Pulse Dashboard. A per-user LaunchAgent connects to the Codex renderer over a per-launch loopback CDP port.
 
 ## Build and install
 

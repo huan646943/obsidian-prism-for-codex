@@ -1,12 +1,12 @@
 <div align="center">
 
-# Prism for Codex
+# obsidian-prism-for-codex
 
 **The visuals and usage dashboard of Obsidian Prism, adapted for Codex on macOS.**
 
 macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
-[简体中文](./README.md) · [Version tags](https://github.com/huan646943/prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
+[简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
 </div>
 
@@ -33,8 +33,8 @@ Open the prism icon above the sidebar quota badge to adjust appearance, motion, 
 Requires the Codex desktop app, macOS 13 or later, Node.js 22 or later, and Xcode Command Line Tools.
 
 ```sh
-git clone https://github.com/huan646943/prism-for-codex.git
-cd prism-for-codex
+git clone https://github.com/huan646943/obsidian-prism-for-codex.git
+cd obsidian-prism-for-codex
 node scripts/build-codex-macos.mjs
 open dist/codex-macos/Prism-for-Codex-macOS-universal.dmg
 ```

@@ -1,12 +1,12 @@
 <div align="center">
 
-# Prism for Codex
+# obsidian-prism-for-codex
 
 **为 macOS 上的 Codex 桌面应用带来 Obsidian Prism 的主题、动效和用量可视化。**
 
 macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
-[English](README.en.md) · [版本标签](https://github.com/huan646943/prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
+[English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
 </div>
 
@@ -33,8 +33,8 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 需要 macOS 13 或更新版本、已安装的 Codex 桌面应用、Node.js 22 或更新版本，以及 Xcode Command Line Tools。本地构建生成 Apple Silicon 和 Intel 通用 DMG，使用临时签名。
 
 ```sh
-git clone https://github.com/huan646943/prism-for-codex.git
-cd prism-for-codex
+git clone https://github.com/huan646943/obsidian-prism-for-codex.git
+cd obsidian-prism-for-codex
 node scripts/build-codex-macos.mjs
 open dist/codex-macos/Prism-for-Codex-macOS-universal.dmg
 ```
@@ -51,7 +51,7 @@ Codex 版从 **0.1.0** 独立计版本。构建和设置面板读取 [Codex 版�
 
 ## 上游和许可证
 
-移植源自 RMvdesi 及贡献者的 Obsidian Prism，上游基线为提交 `bf64fdc`。本项目沿用上游的设置、动效、宠物与用量面板，并为 Codex 添加宿主适配、macOS 安装器与回归测试。Prism for Codex 与 OpenAI、Google 或上游维护者没有官方关系。 [Obsidian Prism 上游仓库](https://github.com/RMvdesi/obsidian-prism)
+移植源自 RMvdesi 及贡献者的 Obsidian Prism，上游基线为提交 `bf64fdc`。本项目沿用上游的设置、动效、宠物与用量面板，并为 Codex 添加宿主适配、macOS 安装器与回归测试。`obsidian-prism-for-codex` 与 OpenAI、Google 或上游维护者没有官方关系。 [Obsidian Prism 上游仓库](https://github.com/RMvdesi/obsidian-prism)
 
 本移植以 **GPL-3.0-only** 发布。DMG 随附对应的源代码、构建脚本和许可文件。 [许可证](LICENSE) · [上游及移植署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
