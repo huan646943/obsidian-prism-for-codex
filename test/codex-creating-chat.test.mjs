@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const chromium = process.env.PRISM_TEST_CHROMIUM;
 const resources = process.env.PRISM_TEST_RESOURCES;
 const settingsComparisonPath = process.env.PRISM_TEST_SETTINGS_COMPARISON;
+const wallpaperMediaDir = process.env.PRISM_TEST_WALLPAPER_MEDIA_DIR;
 const upstreamRevision = '4c3ffdf4733531652d0203156c12fc6053754a73'; // v1.0.9-beta.2
 const upstreamAsset = name => execFileSync('git', ['show', upstreamRevision + ':' + name], {
   cwd: new URL('..', import.meta.url), encoding: 'utf8',
@@ -151,6 +152,7 @@ function scene(next) {
     if (thread) anchor.setAttribute('data-thread-find-composer', 'true');
     if (ready) {
       const identity = document.createElement('div');
+      identity.setAttribute('data-above-composer-portal', '');
       identity.setAttribute('data-above-composer-conversation-id', '11111111-2222-4333-8444-555555555555');
       anchor.append(identity);
     }
@@ -320,7 +322,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'pulse-vial-bridge.js', 'ripple-core.js', 'src/runtime/ripple-worker.js', 'home-ripple-host.js',
     'conv-aura.js', 'prism-rim-canvas.js', 'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js',
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
-    'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
+    'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
+    'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
   const recordMascotActions = `
@@ -378,6 +381,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const script = request.url === '/bundle.js';
     response.setHeader('Content-Type', script ? 'text/javascript; charset=UTF-8' : 'text/html; charset=UTF-8');
     const url = new URL(request.url, 'http://localhost');
+    if (!script) response.setHeader('Content-Security-Policy',
+      "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; frame-src 'self'; worker-src blob:; connect-src 'self' blob:");
     if (url.pathname !== '/native-frame') return response.end(script ? bundle : html);
     const theme = url.searchParams.get('light') === '1' ? 'light' : 'dark';
     const maximized = url.searchParams.get('max') === '1';
@@ -631,6 +636,31 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(footerStats), { chips:['cache', 'context'], beforeModel:true },
     'only cache and context are visible immediately to the left of the native model');
   assert.equal(await evaluate(hasOnlyRing), true, 'the original circular context indicator is the only meter');
+  await t.test('94% context ring keeps an even stroke and a transparent center', async () => {
+    const ring = `(${context}).querySelector('#context-ring')`;
+    const position = await evaluate(`(() => {
+      const ring = ${ring};
+      ring.style.setProperty('--used-angle', '338deg');
+      ring.style.setProperty('--pv-tint', '#f59e0b');
+      const bounds = ring.getBoundingClientRect();
+      return { x:Math.round(bounds.x), y:Math.round(bounds.y) };
+    })()`);
+    try {
+      const ringPixels = await pixels(position.x, position.y, 11, 11);
+      const pixelAt = (x, y) => ringPixels.slice((y * 11 + x) * 4, (y * 11 + x + 1) * 4);
+      await evaluate(`${ring}.style.visibility = 'hidden'`);
+      const buttonPixel = await pixels(position.x + 5, position.y + 5, 1, 1);
+      assert.deepEqual(pixelAt(5, 5), buttonPixel, 'the center lets the button surface show through');
+      for (const [x, y] of [[9, 5], [5, 9], [1, 5]]) {
+        assert.deepEqual(pixelAt(x, y), [245, 158, 11, 255], 'the progress stroke paints evenly around the ring');
+      }
+      assert.equal(await evaluate(`getComputedStyle(${ring}, '::after').content`), 'none');
+    } finally {
+      await evaluate(`(${ring}).style.removeProperty('visibility');
+        (${ring}).style.removeProperty('--pv-tint');
+        (${ring}).style.setProperty('--used-angle', '0deg');`);
+    }
+  });
   const petCanvases = `(() => [...document.querySelectorAll('[data-prism-codex-pets] .ag-v2-mascot-canvas')]
     .map(canvas => [canvas.getBoundingClientRect().width, canvas.getBoundingClientRect().height, canvas.width, canvas.height]))()`;
   for (const display of [{width:810, height:590, density:2}, {width:1160, height:673, density:1}]) {
@@ -655,6 +685,51 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return [22, 3].map(y => stage.contains(document.elementFromPoint(x, rect.bottom - y)));
   })()`);
   assert.deepEqual(aboveComposerHits, [true, false], 'the pet can be clicked while its transparent canvas edge leaves Codex reachable');
+  const queuePlacement = `(() => {
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    const queue = document.getElementById('fixture-queued-messages');
+    return [stage.getBoundingClientRect().bottom, queue?.getBoundingClientRect().top ?? null];
+  })()`;
+  const settleQueue = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const [idleRoof] = await evaluate(queuePlacement);
+  await evaluate(`(() => {
+    const portal = document.querySelector('[data-above-composer-portal]');
+    const queue = document.createElement('section');
+    queue.id = 'fixture-queued-messages';
+    Object.assign(queue.style, { height:'64px', display:'flex', justifyContent:'flex-end', alignItems:'flex-start' });
+    window.queueActions = [];
+    for (const action of ['send', 'edit', 'delete']) {
+      const button = document.createElement('button');
+      button.id = 'fixture-queue-' + action;
+      button.textContent = action;
+      button.addEventListener('click', () => queueActions.push(action));
+      queue.append(button);
+    }
+    portal.append(queue);
+  })()`);
+  for (const height of [64, 112]) {
+    await evaluate(`document.getElementById('fixture-queued-messages').style.height = '${height}px'`);
+    await settleQueue();
+    const [roof, queueTop] = await evaluate(queuePlacement);
+    assert.ok(roof <= queueTop + 1 && roof >= queueTop - 2, `pets stay at the top of the populated queue (${roof} vs ${queueTop})`);
+  }
+  for (const action of ['send', 'edit', 'delete']) await click(`document.getElementById('fixture-queue-${action}')`);
+  assert.deepEqual(await evaluate('queueActions'), ['send', 'edit', 'delete'], 'all queue actions remain clickable below the pets');
+  await evaluate(`document.querySelector('[data-above-composer-portal]').hidden = true`);
+  await settleQueue();
+  assert.equal((await evaluate(queuePlacement))[0], idleRoof, 'a hidden queue does not keep the pets raised');
+  await evaluate(`(() => {
+    const portal = document.querySelector('[data-above-composer-portal]');
+    const replacement = portal.cloneNode(true);
+    replacement.hidden = false;
+    portal.replaceWith(replacement);
+  })()`);
+  await settleQueue();
+  const [replacedRoof, replacedTop] = await evaluate(queuePlacement);
+  assert.ok(Math.abs(replacedRoof - replacedTop) <= 1, 'replacing the queue portal preserves its roof position');
+  await evaluate(`document.getElementById('fixture-queued-messages').remove()`);
+  await settleQueue();
+  assert.deepEqual(await evaluate(queuePlacement), [idleRoof, null], 'pets return to the composer when the queue is empty');
   const rightSideClear = `(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const actor = stage.querySelector('.ag-v2-mascot-actor');
@@ -946,7 +1021,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   assert.equal(await evaluate(`(${dialog}).contains(document.activeElement)`), true, 'native dialog acquires focus');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-subtab]')].map(tab => tab.dataset.agCsSubtab)`),
-    ['appearance', 'interaction', 'thought', 'modules', 'beta', 'about', 'all']);
+    ['appearance', 'interaction', 'modules', 'beta', 'about', 'all']);
+  assert.equal(await evaluate(`Boolean((${dialog}).querySelector(
+    '[data-ag-cs-group="thought"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
+  'unavailable host options are removed from the settings dialog');
+  await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').getAttribute('aria-selected')`), 'true');
+  const attribution = await evaluate(`(() => {
+    const credit = document.querySelector('.ag-cs-about-origin');
+    const license = document.querySelector('.ag-cs-about-license');
+    return [credit?.textContent, credit?.href, Boolean(credit?.getClientRects().length),
+      Boolean(license?.getClientRects().length)];
+  })()`);
+  assert.deepEqual(attribution, ['Obsidian Prism · RMvdesi', 'https://github.com/RMvdesi/obsidian-prism', true, true]);
+  await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
   if (process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });
     const descriptions = [];
@@ -1118,7 +1206,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     accent.push(await cssValue('html', '--prism-accent'));
   }
   assert.equal(new Set(accent).size, 5, 'all accent choices provide a distinct rendered token');
-  assert.equal(await cssValue('[data-ag-cs-row="cornerStyle"]', 'display'), 'none', 'only the original host controls the composer radius');
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-ag-cs-row="cornerStyle"]'))`), false, 'only the original host controls the composer radius');
   for (const value of ['0', '35', '70', '100']) {
     assert.equal(await pick('ambientIntensity', value), true);
     assert.equal(await cssValue('html', '--prism-ambient-intensity'), value + '%');
@@ -1326,8 +1414,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     window.restoreQuotaSync = () => { controller.sync = sync; };
   })()`);
   const bothQuota = `document.querySelector('[data-ag-cs-ext-qmode="both"]')`;
-  assert.equal(await evaluate(`(${bothQuota}).getClientRects().length`), 0, 'the obsolete footer quota setting is hidden');
-  await evaluate(`(${bothQuota}).click()`);
+  const setLegacyQuota = mode => evaluate(`(() => {
+    const key = 'prism-for-codex.settings';
+    const config = JSON.parse(localStorage.getItem(key));
+    config.telemetryQuotaMode = '${mode}';
+    const value = JSON.stringify(config);
+    localStorage.setItem(key, value);
+    dispatchEvent(new StorageEvent('storage', { key, newValue: value }));
+  })()`);
+  assert.equal(await evaluate(`Boolean(${bothQuota})`), false, 'the obsolete footer quota setting is removed');
+  await setLegacyQuota('both');
   const quotaHistory = await evaluate('quotaSyncHistory');
   assert.ok(quotaHistory.length > 0 && quotaHistory.every(value => JSON.stringify(value) === '["off",0,0]'),
     'changing a quota layout while off cannot re-enable or briefly restart the dashboard: ' + JSON.stringify(quotaHistory));
@@ -1349,7 +1445,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     model:'GPT test', fill:.12, window:475000, used:57000,
     limits:[{minutes:300,usedPercent:30},{minutes:10080,usedPercent:70}] });`);
   for (const legacyMode of ['both', 'compact']) {
-    assert.equal(await pick('telemetryQuotaMode', legacyMode), true);
+    await setLegacyQuota(legacyMode);
     await delay(120);
     assert.deepEqual(await evaluate(footerStats), { chips:['cache', 'context'], beforeModel:true });
     assert.deepEqual(await evaluate(`['context-five-quota','context-week-quota'].map(id =>
@@ -1800,6 +1896,191 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await peerExtraVisible(), true, 'restoring defaults restores the second window navigation');
   assert.equal(await pick('palette', 'warm'), true);
   await evaluate('peerWindow.close()');
+  const wallpaper = '#ag-prism-wallpaper-root';
+  const wallpaperMedia = wallpaper + ' .ag-prism-wp-media';
+  const waitFor = async (expression, detail) => {
+    for (let i = 0; i < 80; i++) {
+      if (await evaluate(expression)) return;
+      await delay(35);
+    }
+    assert.fail(detail);
+  };
+  const wallpaperSelector = name => `document.querySelector('[data-testid="prism-wp-${name}"]')`;
+  const clickWallpaper = name => click(wallpaperSelector(name));
+  const openWallpaper = async () => {
+    if (!await evaluate(`(${dialog})?.open || false`)) await openSettings();
+    await click(`document.querySelector('[data-ag-cs-subtab="beta"]')`);
+  };
+  const wallpaperImage = join(profile, 'two-color.png');
+  writeFileSync(wallpaperImage, Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFklEQVR4nGP4oCwJR3IBd+CIYWhJAACyKk7BRG09mAAAAABJRU5ErkJggg==', 'base64'));
+  const selectWallpaper = async path => {
+    await send('Page.setInterceptFileChooserDialog', { enabled: true });
+    try {
+      await clickWallpaper('pick-btn');
+      const { root } = await send('DOM.getDocument', { depth: 0 });
+      const { nodeId } = await send('DOM.querySelector', {
+        nodeId: root.nodeId, selector: '#prism-codex-settings input[type=file][accept*=".mp4"]',
+      });
+      assert.ok(nodeId, 'the wallpaper picker requests a local file');
+      await send('DOM.setFileInputFiles', { nodeId, files: [path] });
+    } finally {
+      await send('Page.setInterceptFileChooserDialog', { enabled: false });
+    }
+  };
+  const wallpaperReady = (view, tag = 'img') =>
+    `Boolean(document.querySelector('[data-prism-codex-surface="${view}"] > ${wallpaper} > ${tag}')?.${tag === 'img' ? 'naturalWidth' : 'videoWidth'})`;
+  const wallpaperPending = `!(${wallpaperSelector('apply-btn')}).disabled`;
+  const setWallpaperSlider = (setting, value) => evaluate(`(() => {
+    const slider = ${wallpaperSelector(setting)};
+    slider.value = '${value}';
+    slider.dispatchEvent(new Event('input', { bubbles:true }));
+    slider.dispatchEvent(new Event('change', { bubbles:true }));
+  })()`);
+  const queueAfterRestart = `(() => {
+    fixture.scene('conversation');
+    const portal = document.querySelector('[data-above-composer-portal]');
+    const rail = document.createElement('div');
+    rail.setAttribute('data-composer-rail', '');
+    rail.setAttribute('data-composer-rail-placement', 'above');
+    const attached = document.createElement('div');
+    attached.setAttribute('data-above-composer-attached-portal', '');
+    const queue = document.createElement('section');
+    queue.id = 'fixture-queued-messages';
+    queue.setAttribute('data-composer-rail-item', '');
+    queue.setAttribute('data-composer-rail-placement', 'above');
+    queue.style.height = '70px';
+    Object.assign(queue.style, { display:'flex', justifyContent:'flex-end', alignItems:'flex-end' });
+    window.queueActions = [];
+    for (const action of ['steer', 'delete', 'menu']) {
+      const button = document.createElement('button');
+      button.id = 'fixture-attached-' + action;
+      button.textContent = action;
+      button.addEventListener('click', () => queueActions.push(action));
+      queue.append(button);
+    }
+    attached.append(queue);
+    rail.append(attached);
+    portal.after(rail);
+    const unrelated = portal.cloneNode(true);
+    const unrelatedCard = document.createElement('section');
+    unrelatedCard.style.height = '86px';
+    unrelated.append(unrelatedCard);
+    unrelated.setAttribute('data-above-composer-conversation-id', 'local:unrelated');
+    portal.before(unrelated);
+  })()`;
+
+  await t.test('wallpaper picker renders local media and applies the visual controls', async () => {
+    await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
+    await openWallpaper();
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
+    assert.equal(await evaluate(`(() => {
+      const card = document.querySelector('[data-testid="prism-wallpaper-card"]');
+      return card.scrollWidth <= card.clientWidth;
+    })()`), true, 'the wallpaper card fits a narrow settings dialog');
+    await send('Emulation.clearDeviceMetricsOverride');
+    assert.equal(await evaluate(`(${wallpaperSelector('path-input')}).readOnly`), true);
+    assert.equal(await evaluate(wallpaperPending), false, 'Apply is disabled until a file is picked');
+    const canvasTarget = [425, 154];
+    await closeSettings();
+    const originalPixel = await pixels(...canvasTarget, 1, 1);
+    await openWallpaper();
+    await selectWallpaper(wallpaperImage);
+    await waitFor(wallpaperPending, 'a valid file enables Apply');
+    assert.equal(await evaluate(wallpaperReady('home')), false, 'selecting a file leaves the surface unchanged');
+    assert.equal(await evaluate(`(${wallpaperSelector('status')}).dataset.tone`), 'pending');
+    const paletteColors = [];
+    for (const [theme, palette, lightPreset] of [
+      ['dark', 'obsidian', 'crystal'],
+      ['dark', 'warm', 'crystal'],
+      ['light', 'host', 'crystal'],
+      ['light', 'host', 'alabaster'],
+    ]) {
+      await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
+      assert.equal(await pick('palette', palette), true);
+      if (theme === 'light') assert.equal(await pick('lightPreset', lightPreset), true);
+      const pair = await evaluate(`(() => {
+        const apply = getComputedStyle(${wallpaperSelector('apply-btn')});
+        const clear = getComputedStyle(${wallpaperSelector('clear-btn')});
+        const slider = getComputedStyle(${wallpaperSelector('opacity')});
+        const card = getComputedStyle(document.querySelector('[data-testid="prism-wallpaper-card"]'));
+        const input = getComputedStyle(${wallpaperSelector('path-input')});
+        return { scheme:slider.colorScheme, apply:apply.backgroundColor, clear:clear.backgroundColor,
+          input:input.backgroundColor, card:card.backgroundColor, accent:slider.accentColor };
+      })()`);
+      assert.equal(pair.scheme, theme, 'native slider follows the selected theme');
+      assert.notEqual(pair.apply, pair.clear, 'the primary action is distinguishable');
+      assert.notEqual(pair.input, pair.card, 'the filename field is distinguishable');
+      assert.notEqual(pair.accent, 'auto');
+      paletteColors.push(pair.apply);
+    }
+    assert.equal(new Set(paletteColors).size, 4, 'the Apply fill adapts to all four palettes');
+    await evaluate('document.documentElement.dataset.theme = "dark"');
+    assert.equal(await pick('palette', 'warm'), true);
+    await clickWallpaper('clear-btn');
+    await waitFor(`!${wallpaperPending} && !(${wallpaperSelector('path-input')}).value`, 'Clear discards the staged file');
+    await selectWallpaper(wallpaperImage);
+    await waitFor(wallpaperPending, 'applying is available after picking again');
+    await clickWallpaper('apply-btn');
+    await waitFor(wallpaperReady('home'), 'applying the image renders it on the home surface');
+    const mediaCSS = property => cssValue(wallpaperMedia, property);
+    assert.equal(await mediaCSS('filter'), 'blur(4px)');
+    for (const [setting, value] of [['opacity', 0.85], ['blur', 0], ['dim', 0], ['conv-overlay', 0.65]]) {
+      await setWallpaperSlider(setting, value);
+      await delay(40);
+    }
+    assert.equal(await mediaCSS('opacity'), '0.85');
+    assert.equal(await mediaCSS('filter'), 'none');
+    assert.equal(await cssValue(wallpaper + ' .ag-prism-wp-dim', 'background-color'), 'rgba(8, 10, 14, 0)');
+    await clickWallpaper('fit-contain');
+    await waitFor(`getComputedStyle(document.querySelector('${wallpaperMedia}')).objectFit === 'contain'`, 'contain fits the image');
+    await clickWallpaper('fit-cover');
+    await waitFor(`getComputedStyle(document.querySelector('${wallpaperMedia}')).objectFit === 'cover'`, 'cover fills the image');
+    await closeSettings();
+    const imagePixel = await pixels(...canvasTarget, 1, 1);
+    assert.ok(imagePixel[0] > originalPixel[0] + 50, 'picked wallpaper actually changes the visible home frame');
+    await evaluate('fixture.scene("conversation"); window.__codexPrism.refresh()');
+    await waitFor(wallpaperReady('conversation'), 'the wallpaper follows the conversation surface');
+    assert.match(await cssValue(wallpaper, '--ag-prism-wp-conv-scrim'), /65%/);
+    assert.notDeepEqual(await pixels(...canvasTarget, 1, 1), imagePixel, 'conversation scrim changes the painted pixels');
+    await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
+    await openWallpaper();
+    await clickWallpaper('enable-off');
+    await waitFor(`!document.querySelector('${wallpaper}')`, 'disable removes the layer immediately');
+    await clickWallpaper('enable-on');
+    await waitFor(wallpaperReady('home'), 'enable restores the chosen file');
+    const invalidPath = join(profile, 'invalid.png');
+    writeFileSync(invalidPath, 'not an image');
+    await selectWallpaper(invalidPath);
+    await waitFor(`Boolean(document.querySelector('.ag-prism-wp-status[data-tone="error"]'))`, 'undecodable file shows an error');
+    assert.equal(await evaluate(`(${wallpaperSelector('path-input')}).value`), 'two-color.png', 'failed selection keeps the previous image');
+    if (wallpaperMediaDir) {
+      for (const extension of ['mp4', 'webm']) {
+        await selectWallpaper(join(wallpaperMediaDir, 'wallpaper.' + extension));
+        await waitFor(wallpaperPending, extension + ' is staged');
+        if (extension === 'mp4') assert.equal(await evaluate(wallpaperReady('home')), true, 'the applied wallpaper stays until confirmation');
+        await clickWallpaper('apply-btn');
+        await waitFor(wallpaperReady('home', 'video'), extension + ' wallpaper loads');
+        await closeSettings();
+        const player = `document.querySelector('${wallpaperMedia}')`;
+        await evaluate("dispatchEvent(new Event('focus'))");
+        await waitFor(`(${player})?.currentTime > .08 && !(${player}).paused`, extension + ' video advances when focused');
+        assert.equal(await evaluate(`(${player}).muted && (${player}).loop`), true);
+        await evaluate("dispatchEvent(new Event('blur'))");
+        await waitFor(`(${player}).paused`, 'blur pauses video');
+        await evaluate("dispatchEvent(new Event('focus'))");
+        await waitFor(`!(${player}).paused`, 'focus resumes video');
+        await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'reduce' }] });
+        await waitFor(`(${player}).paused`, 'system reduced motion pauses wallpaper video');
+        await send('Emulation.setEmulatedMedia', { features: [] });
+        await evaluate('fixture.scene("conversation"); window.__codexPrism.refresh()');
+        await waitFor(`(${player}).paused`, 'video pauses in conversation');
+        await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
+        await openWallpaper();
+      }
+    }
+    await closeSettings();
+  });
   const stopped = new Promise(resolve => browser.once('close', resolve));
   await send('Browser.close');
   await stopped;
@@ -1812,6 +2093,19 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
   for (let i = 0; i < 90 && !await evaluate('window.fixture?.frames?.length > 2'); i++) await delay(20);
   assert.equal(await evaluate('fixture.frames[0].theme'), 'warm', 'a fresh browser process reads the saved palette on its first frame');
+  await mountBundle();
+  await waitFor(wallpaperReady('home', wallpaperMediaDir ? 'video' : 'img'), 'the saved media returns after a full browser restart');
+  await evaluate(queueAfterRestart);
+  await settleQueue();
+  const [restartedRoof, restartedQueue] = await evaluate(queuePlacement);
+  assert.ok(Math.abs(restartedRoof - restartedQueue) <= 1,
+    `after restart the pets mount above the newly rendered queue for the active conversation (${restartedRoof} vs ${restartedQueue})`);
+  for (const action of ['steer', 'delete', 'menu']) await click(`document.getElementById('fixture-attached-${action}')`);
+  assert.deepEqual(await evaluate('queueActions'), ['steer', 'delete', 'menu'], 'the attached rail actions remain clickable');
+  await openWallpaper();
+  await clickWallpaper('clear-btn');
+  await waitFor(`!document.querySelector('${wallpaper}')`, 'clearing removes the wallpaper layer');
+  await closeSettings();
   await evaluate('localStorage.setItem("prism-for-codex.settings", "bad-json"); localStorage.setItem("prism-for-codex.palette", "alabaster")');
   await send('Page.reload');
   for (let i = 0; i < 90 && !await evaluate('window.fixture?.frames?.length > 2'); i++) await delay(20);

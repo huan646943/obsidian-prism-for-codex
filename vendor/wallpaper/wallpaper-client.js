@@ -1,4 +1,5 @@
 // Obsidian Prism Channel 7 Wallpaper Client Runtime
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -159,6 +160,10 @@
     if (!win || !doc) return null;
 
     const bridge = opts.bridge || createWallpaperBridge(win);
+    const baseStyles = opts.scopedSurface ? WALLPAPER_CSS.split('\n').filter(rule =>
+      !rule.startsWith('html[data-ag-prism-wallpaper="on"]') || rule.includes('#ag-prism-wallpaper-root')).join('\n') : WALLPAPER_CSS;
+    const styles = [baseStyles, opts.uiStyles].filter(Boolean).join('\n');
+    const getMountPoint = opts.getMountPoint || (() => doc.body);
     const subscribers = new Set();
 
     let state = { version: 1, enabled: false, mediaPath: '', mediaType: '', mediaUrl: '', opacity: 0.28, blurPx: 4, dimOverlay: 0.45, convOverlay: null, fit: 'cover', pauseOnBlur: true, rev: 0, serverRunning: false, mediaError: '' };
@@ -194,7 +199,7 @@
       const SheetCtor = win.CSSStyleSheet || (typeof CSSStyleSheet === 'function' ? CSSStyleSheet : null);
       if (SheetCtor && typeof SheetCtor.prototype?.replaceSync === 'function' && doc.adoptedStyleSheets && typeof doc.adoptedStyleSheets[Symbol.iterator] === 'function') {
         try {
-          if (!adoptedSheet) { adoptedSheet = new SheetCtor(); adoptedSheet.replaceSync(WALLPAPER_CSS); }
+          if (!adoptedSheet) { adoptedSheet = new SheetCtor(); adoptedSheet.replaceSync(styles); }
           const cur = Array.from(doc.adoptedStyleSheets);
           if (!cur.includes(adoptedSheet)) doc.adoptedStyleSheets = cur.concat(adoptedSheet);
           doc.getElementById?.(WALLPAPER_STYLE_ID)?.remove?.();
@@ -207,9 +212,9 @@
         st = doc.createElement('style');
         st.id = WALLPAPER_STYLE_ID;
         markNoTrOwned(st);
-        st.textContent = WALLPAPER_CSS;
+        st.textContent = styles;
         doc.head.appendChild(st);
-      } else if (st.textContent !== WALLPAPER_CSS) st.textContent = WALLPAPER_CSS;
+      } else if (st.textContent !== styles) st.textContent = styles;
       return st;
     }
 
@@ -245,6 +250,7 @@
 
     function shouldPauseVideo() {
       if (destroyed || !state.enabled || state.mediaType !== 'video') return true;
+      if (opts.shouldPause?.()) return true;
       if (isBrowserHoleActive()) return true;
       if (doc.hidden === true) return true;
       const html = doc.documentElement;
@@ -333,16 +339,20 @@
     }
 
     function ensureRootLayer() {
-      if (destroyed || !doc.body) return null;
-      if (rootEl && rootEl.parentElement === doc.body) return rootEl;
+      const container = getMountPoint();
+      if (destroyed || !container) return null;
+      if (rootEl) {
+        if (rootEl.parentElement !== container) container.insertBefore(rootEl, container.firstChild);
+        return rootEl;
+      }
       doc.getElementById?.(WALLPAPER_ROOT_ID)?.remove?.();
       const el = doc.createElement('div');
       el.id = WALLPAPER_ROOT_ID; markNoTrOwned(el);
       el.setAttribute('aria-hidden', 'true'); el.setAttribute('data-ag-prism-layer', 'wallpaper');
       const dim = doc.createElement('div');
       dim.className = 'ag-prism-wp-dim'; markNoTrOwned(dim); el.appendChild(dim);
-      if (doc.body.firstChild && typeof doc.body.insertBefore === 'function') doc.body.insertBefore(el, doc.body.firstChild);
-      else doc.body.appendChild(el);
+      if (container.firstChild && typeof container.insertBefore === 'function') container.insertBefore(el, container.firstChild);
+      else container.appendChild(el);
       rootEl = el; dimEl = dim;
       return rootEl;
     }
@@ -404,9 +414,17 @@
           el.src = targetUrl;
         }
         if (dimEl && typeof layer.insertBefore === 'function') layer.insertBefore(el, dimEl); else layer.appendChild(el);
-        mediaEl = el; mediaTag = wantTag; activeSrc = targetUrl; renderMode = 'http'; lastError = '';
+        mediaEl = el; mediaTag = wantTag; activeSrc = targetUrl; renderMode = targetUrl.startsWith('blob:') ? 'local' : 'http'; lastError = '';
       }
       applyCssVars(); syncHoleAvoidance(); syncVideoPlayback(); notifySubscribers();
+    }
+
+    function syncMountPoint() {
+      if (getMountPoint()) renderMedia();
+      else {
+        rootEl?.remove?.();
+        syncVideoPlayback();
+      }
     }
 
     const onVisibilityChange = () => { if (!destroyed) syncVideoPlayback(); };
@@ -593,6 +611,7 @@
       previewVisualVars,
       syncHoleAvoidance,
       syncVideoPlayback,
+      syncMountPoint,
       shouldPauseVideo,
       getState,
       getDebugState,

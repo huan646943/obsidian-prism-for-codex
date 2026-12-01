@@ -30,6 +30,7 @@
     'codeFont', 'codeFontCustom', 'chatFont', 'chatFontCustom', 'codeLigatures',
   ]);
   const includeSetting = name => supported.has(name);
+  const visibleSetting = name => includeSetting(name) && name !== 'telemetryQuotaMode';
   // @host-compat Codex navigation rail, separate from the project and chat list.
   const navigationRail = '[data-app-navigation-rail]';
   const settingsTrigger = '[data-prism-codex-settings-trigger]';
@@ -101,6 +102,7 @@
   }
   function create({ onChange, onOpen, isWarning, editorSelector }) {
     const panel = root.__agPrismSettingsPanel;
+    const wallpaper = root.__codexPrismWallpaper.create();
     const defaults = panel.getDefaultSettingsPatch();
     const i18n = root.__agCsI18nCore;
     let config = { ...defaults, ...validated({ ...stored }) };
@@ -295,17 +297,18 @@
     const header = document.createElement('header');
     header.append(heading, close);
     const mountPoint = document.createElement('div');
+    mountPoint.__agPrismIncludeSetting = visibleSetting;
     dialog.append(header, mountPoint);
     const labels = {
-      'zh-CN': ['Prism 设置', '关闭', '此设置依赖 Antigravity 或其守护进程。'],
-      'zh-TW': ['Prism 設定', '關閉', '此設定依賴 Antigravity 或其背景程式。'],
-      ja: ['Prism 設定', '閉じる', 'Antigravity またはバックグラウンドサービスが必要です。'],
-      ko: ['Prism 설정', '닫기', 'Antigravity 또는 백그라운드 서비스가 필요합니다.'],
-      es: ['Ajustes de Prism', 'Cerrar', 'Requiere Antigravity o su servicio local.'],
-      fr: ['Paramètres Prism', 'Fermer', 'Nécessite Antigravity ou son service local.'],
-      de: ['Prism-Einstellungen', 'Schließen', 'Benötigt Antigravity oder seinen lokalen Dienst.'],
-      tr: ['Prism Ayarları', 'Kapat', 'Antigravity veya yerel hizmeti gerekir.'],
-      en: ['Prism Settings', 'Close', 'Requires Antigravity or its local service.'],
+      'zh-CN': ['Prism 设置', '关闭'],
+      'zh-TW': ['Prism 設定', '關閉'],
+      ja: ['Prism 設定', '閉じる'],
+      ko: ['Prism 설정', '닫기'],
+      es: ['Ajustes de Prism', 'Cerrar'],
+      fr: ['Paramètres Prism', 'Fermer'],
+      de: ['Prism-Einstellungen', 'Schließen'],
+      tr: ['Prism Ayarları', 'Kapat'],
+      en: ['Prism Settings', 'Close'],
     };
     const translate = () => labels[getLang()] || labels.en;
     const formatSettingsSummary = (_, ui) => [
@@ -397,6 +400,33 @@
         tabs[next].focus();
       });
     }
+    function pruneHostSettings() {
+      for (const row of mountPoint.querySelectorAll('[data-ag-cs-row]')) {
+        if (!visibleSetting(row.dataset.agCsRow)) row.remove();
+      }
+      mountPoint.querySelector('[data-testid="prism-suggester-slot"]')?.remove();
+      for (const card of mountPoint.querySelectorAll('.ag-cs-settings-card:empty')) card.remove();
+      const about = mountPoint.querySelector('[data-ag-cs-about]');
+      for (const child of about?.children ? [...about.children] : []) {
+        if (!child.matches('.ag-cs-about-origin, .ag-cs-about-credits-title, .ag-cs-about-credits, .ag-cs-about-license, .ag-cs-about-disclaimer')) child.remove();
+      }
+      if (about && !about.querySelector('.ag-cs-about-origin')) {
+        const credit = document.createElement('a');
+        credit.className = 'ag-cs-about-origin';
+        credit.textContent = 'Obsidian Prism · RMvdesi';
+        credit.href = 'https://github.com/RMvdesi/obsidian-prism';
+        credit.target = '_blank';
+        credit.rel = 'noopener noreferrer';
+        about.prepend(credit);
+      }
+      for (const group of mountPoint.querySelectorAll('[data-ag-cs-group]')) {
+        if (group.querySelector('[data-ag-cs-row], [data-testid="prism-wallpaper-slot"], [data-ag-cs-about]')) continue;
+        const tab = mountPoint.querySelector(`[data-ag-cs-subtab="${group.dataset.agCsGroup}"]`);
+        if (tab?.getAttribute('aria-selected') === 'true') mountPoint.querySelector('[data-ag-cs-subtab="appearance"]').click();
+        tab?.remove();
+        group.remove();
+      }
+    }
     function render() {
       localize();
       if (!dialog.open) return;
@@ -406,7 +436,7 @@
       const focused = document.activeElement;
       const before = focused?.dataset?.agCsKey === 'language' ? focused.dataset.agCsVal : null;
       panel.mountOrSyncSettingsSection({
-        mountPoint, includeSetting, lazyFold: false, version,
+        mountPoint, includeSetting: visibleSetting, lazyFold: false, version,
         getLang, uiText, i18nCore: i18n, isZh: lang => lang.startsWith('zh'),
         getConfig: () => config,
         resolveSettingRowActiveValue: (name, lang) => name === 'language' ? lang : get(name),
@@ -419,17 +449,8 @@
         runSettingsGroupGlide: glide,
         runGuardedMut: fn => fn(),
       });
+      pruneHostSettings();
       arrangeSettings();
-      for (const row of mountPoint.querySelectorAll('[data-ag-cs-row]')) {
-        if (includeSetting(row.dataset.agCsRow)) continue;
-        row.setAttribute('data-prism-codex-unsupported', '');
-        row.setAttribute('title', translate()[2]);
-        for (const control of row.querySelectorAll('button, input, select, textarea')) control.disabled = true;
-      }
-      for (const control of mountPoint.querySelectorAll('[data-ag-cs-group="about"] :is(button, select)')) {
-        control.disabled = true;
-        control.title = translate()[2];
-      }
       if (before && !focused.isConnected) {
         [...mountPoint.querySelectorAll('[data-ag-cs-key="language"]')]
           .find(option => option.dataset.agCsVal === before)?.focus();
@@ -472,6 +493,9 @@
       render();
     });
     close.addEventListener('click', () => dialog.close());
+    mountPoint.addEventListener('click', event => {
+      if (event.target.closest('[data-ag-cs-cfg-action="reset"]')) queueMicrotask(wallpaper.reset);
+    }, true);
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => {
       movingPill?.remove();
@@ -494,6 +518,7 @@
     localize();
     return {
       get, getLang, sync, render,
+      syncWallpaperSurface: wallpaper.setSurface,
       applyPresentation() {
         syncNavigation(button.closest('[data-app-shell-page-sidebar]'));
         refreshCaret();
@@ -515,6 +540,8 @@
         if (!style.isConnected) document.head.append(style);
       },
       remove() {
+        mountPoint.querySelector('[data-testid="prism-wallpaper-slot"]')?.__agPrismWpUiHandle?.destroy();
+        wallpaper.destroy();
         root.removeEventListener('storage', storage);
         settingsThemeObserver.disconnect();
         listeners.abort();
@@ -557,10 +584,13 @@
     const shadow = telemetry?.getPrimaryBar()?.shadowRoot;
     const context = shadow?.querySelector(contextButton);
     const ring = shadow?.getElementById('context-ring');
+    const pets = state.composer.querySelector('[data-prism-codex-pets]');
+    const lift = pets?.style.getPropertyValue('--prism-codex-pet-roof-offset');
     return {
       footerPaint,
       surfaceBottom: Math.round(surface.bottom),
       viewportBottom: innerHeight,
+      mascotLift: Number.parseFloat(lift) || 0,
       sidebarIndicator: selected ? getComputedStyle(selected, '::after').content : null,
       contextControl: context ? {
         width: Math.round(context.getBoundingClientRect().width),

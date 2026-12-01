@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(process.argv[2] ?? path.join(root, 'dist/codex-macos'));
 const name = 'Prism for Codex';
 const executable = 'PrismForCodex';
-const swiftSource = 'installer/macos/Codex/CodexPrism.swift';
+const swiftSources = ['installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift'];
 const assets = [
   'vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'vendor/pulse-dashboard/inline-fallback.js',
   'pulse-vial-bridge.js', 'ripple-core.js', 'src/runtime/ripple-worker.js', 'home-ripple-host.js', 'conv-aura.js', 'prism-rim-canvas.js',
@@ -19,10 +19,12 @@ const assets = [
   'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
   'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
   'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json',
-  'dual-mascot-rig.js', 'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
+  'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
+  'dual-mascot-rig.js', 'src/compat/codex-mascot-roof.cjs', 'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
 ];
-const sourceFiles = [...assets, swiftSource, 'scripts/build-codex-macos.mjs', 'docs/codex-macos.md', 'package.json'];
+const iconSource = 'assets/logo.svg';
+const sourceFiles = [...assets, ...swiftSources, iconSource, 'scripts/build-codex-macos.mjs', 'docs/codex-macos.md', 'package.json'];
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'installer/macos/Codex/codex-package.json'), 'utf8'));
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 
@@ -37,6 +39,23 @@ const macOS = path.join(contents, 'MacOS');
 const resources = path.join(contents, 'Resources');
 const source = path.join(temporary, 'Prism-for-Codex-source');
 const dmg = path.join(output, 'Prism-for-Codex-macOS-universal.dmg');
+
+function buildAppIcon() {
+  const iconset = path.join(temporary, 'AppIcon.iconset');
+  fs.mkdirSync(iconset);
+  const vector = fs.readFileSync(path.join(root, iconSource), 'utf8');
+  const rasterSource = path.join(temporary, 'AppIcon.svg');
+  fs.writeFileSync(rasterSource, vector.replace(/width="\d+" height="\d+"/, 'width="1024" height="1024"'));
+  for (const size of [16, 32, 128, 256, 512]) {
+    for (const scale of [1, 2]) {
+      const pixels = String(size * scale);
+      const suffix = scale === 2 ? '@2x' : '';
+      const icon = path.join(iconset, `icon_${size}x${size}${suffix}.png`);
+      execFileSync('sips', ['-s', 'format', 'png', '-z', pixels, pixels, rasterSource, '--out', icon]);
+    }
+  }
+  run('iconutil', ['-c', 'icns', iconset, '-o', path.join(resources, 'AppIcon.icns')]);
+}
 
 try {
   fs.mkdirSync(output, { recursive: true });
@@ -68,7 +87,7 @@ try {
   for (const arch of architectures) {
     run('xcrun', [
       'swiftc', '-sdk', sdk, '-target', arch + '-apple-macos13.0', '-O',
-      '-parse-as-library', path.join(root, swiftSource), '-o', path.join(temporary, executable + '-' + arch),
+      '-parse-as-library', ...swiftSources.map(file => path.join(root, file)), '-o', path.join(temporary, executable + '-' + arch),
     ]);
   }
   const binary = path.join(macOS, executable);
@@ -82,12 +101,14 @@ try {
 <key>CFBundleIdentifier</key><string>org.prism-for-codex.installer</string>
 <key>CFBundleExecutable</key><string>${executable}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>AppIcon.icns</string>
 <key>CFBundleShortVersionString</key><string>${shortVersion}</string>
 <key>CFBundleVersion</key><string>${shortVersion}</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 `);
+  buildAppIcon();
   fs.symlinkSync('/Applications', path.join(image, 'Applications'));
   run('codesign', ['--force', '--sign', '-', app]);
   run('codesign', ['--verify', '--strict', app]);

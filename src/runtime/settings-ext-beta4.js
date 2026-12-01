@@ -497,6 +497,7 @@
     const extUi = getExtStrings(lang, rawCtx && rawCtx.ui);
     const ctx = Object.assign({}, rawCtx || {}, { doc, win, lang, ui: extUi });
     const runMut = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
+    const includes = rootEl.parentElement?.__agPrismIncludeSetting || (() => true);
 
     const perfMode = normPerfMode(readLiveCfg(ctx, 'performanceMode', 'balanced'));
     const rawIgRm = readLiveCfg(ctx, 'ignoreReducedMotion', false);
@@ -517,12 +518,12 @@
     if (
       rootEl.__extBeta4Sig === extSig &&
       qs(rootEl, '[data-ag-cs-row="performanceMode"]') &&
-      qs(rootEl, '[data-ag-cs-row="ignoreReducedMotion"]') &&
+      (!includes('ignoreReducedMotion') || qs(rootEl, '[data-ag-cs-row="ignoreReducedMotion"]')) &&
       (!qs(rootEl, '[data-ag-cs-row="homeRipple"]') || qs(rootEl, '[data-ag-cs-row="homeGlow"]')) &&
       qs(rootEl, '[data-ag-cs-row="chatFont"]') &&
       qs(rootEl, 'button[data-ag-cs-code-custom="1"]') &&
-      (!qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]')) &&
-      (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]'))
+      (!includes('telemetryQuotaMode') || !qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]')) &&
+      (!includes('projectPartitions') || !qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]'))
     ) {
       return true;
     }
@@ -560,7 +561,7 @@
 
       // 1. 忽略系统减弱动效开关（动效区）与首页底部光晕独立开关（紧随 homeRipple）
       syncSwitchRow(
-        ensureIgnoreRmRow(rootEl, doc, ctx),
+        includes('ignoreReducedMotion') && ensureIgnoreRmRow(rootEl, doc, ctx),
         'ignoreReducedMotion',
         ignoreRm,
         motionOff,
@@ -580,7 +581,7 @@
         resyncNow
       );
       syncSwitchRow(
-        ensureProjectPartitionsRow(rootEl, doc, ctx),
+        includes('projectPartitions') && ensureProjectPartitionsRow(rootEl, doc, ctx),
         'projectPartitions',
         partOn,
         false,
@@ -661,7 +662,7 @@
       }
 
       // 4. 底栏配额显示模式（模块区，紧随 telemetryModule 下方）
-      const qmRow = ensureTelemetryQuotaModeRow(rootEl, doc, ctx);
+      const qmRow = includes('telemetryQuotaMode') && ensureTelemetryQuotaModeRow(rootEl, doc, ctx);
       if (qmRow) {
         qmRow.__extResync = resyncNow;
         const tEl = qs(qmRow, '[data-k="t"]');

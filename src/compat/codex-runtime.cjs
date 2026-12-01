@@ -97,6 +97,7 @@
   let pulse;
   let mascotStage;
   let mascots;
+  let mascotRoof;
   let lastMascotActivity = -Infinity;
   let modelLabel = '';
   let effortTier = '';
@@ -133,7 +134,6 @@
     telemetry?.dismissCards();
     syncEffortAnimation();
   }
-
   function onNativeComposerControl(event) {
     const control = event.target?.closest?.('button, [role="button"]');
     if (!control || !state?.composer.contains(control) || event.composedPath().includes(telemetry?.getPrimaryBar())) return;
@@ -148,7 +148,6 @@
     const cardChange = records.find(record => record.target.id === 'context-card');
     if (cardChange) mascots?.setState({ yieldMode: mascotYield(cardChange.target) });
   });
-
   function resolveHost() {
     const selectedId = document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id') || '';
     const editors = [...document.querySelectorAll(editorSelector)].filter(el =>
@@ -162,18 +161,17 @@
       || editors.find(el => el.closest('[data-composer-body]') === state?.composer)
       || editors[0];
     if (!editor) return null;
-
     const composer = editor.closest('[data-composer-body]');
     const composerRoot = composer.closest('[data-codex-composer-root]');
     const shell = composer.closest('[data-composer-surface-overflow]');
     const surface = editor.closest('[data-includes-composer], [data-app-shell-main-surface]');
     if (!composerRoot || !surface) return null;
-
-    const local = composerRoot.querySelector(conversationMarker);
     const isThreadComposer = Boolean(composer.closest(threadComposerSelector));
-    const id = local?.getAttribute('data-above-composer-conversation-id') || (isThreadComposer ? selectedId : '');
-    const normalized = id.replace(/^local:/, '').toLowerCase();
-    const threadId = uuid.test(normalized) ? normalized : null;
+    const sidebarId = (isThreadComposer ? selectedId : '').replace(/^local:/, '').toLowerCase();
+    const portalIds = Array.from(composerRoot.querySelectorAll(conversationMarker),
+      marker => marker.getAttribute('data-above-composer-conversation-id').replace(/^local:/, '').toLowerCase());
+    const threadId = (portalIds.includes(sidebarId) && uuid.test(sidebarId) && sidebarId) ||
+      portalIds.find(id => uuid.test(id)) || (uuid.test(sidebarId) ? sidebarId : null);
     const view = isThreadComposer || threadId ? 'conversation' : 'home';
     const trailing = composer.querySelector('[data-composer-trailing-controls]');
     const model = trailing?.querySelector(modelButtonSelector);
@@ -182,14 +180,12 @@
     const toolbar = modelGroup && (modelGroup === model ? row : modelGroup);
     const greeting = view === 'home' ? surface.querySelector('[class*="Greeting-"] [data-feature="game-source"]') : null;
     const hero = greeting?.closest('[class*="Greeting-"]');
-    const auraView = surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host)');
+    const auraView = surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host, #ag-prism-wallpaper-root)');
     return { composer, shell, surface, greeting, hero, auraView, trailing, toolbar, model, id: threadId, view };
   }
-
   function childContaining(parent, node) {
     return node && parent && [...parent.children].find(child => child.contains(node));
   }
-
   const isDark = () => palette === 'obsidian' || palette === 'warm';
   const isStreaming = () => Boolean(stopButton) || usage?.streaming === true;
   const set = (el, key, value) => setAttr(el, key, String(value));
@@ -407,6 +403,10 @@
       :is(.chip-minibar, .pv-cb, .context-label) { display: none !important; }
     :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-ring {
       display: inline-block !important; transform: none !important;
+      mask-image: radial-gradient(circle closest-side, transparent calc(100% - 2.25px), #000 calc(100% - 1.75px));
+    }
+    :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-ring::after {
+      content: none;
     }
     :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-percent {
       min-width: 4ch; max-width: none !important; flex: none !important;
@@ -573,10 +573,7 @@
     telemetry?.destroy();
     if (root.__agPrismTelemetry === telemetry) root.__agPrismTelemetry = telemetryModule;
     telemetry = null;
-    mascots?.dispose();
-    mascots = null;
-    mascotStage?.remove();
-    mascotStage = null;
+    releaseMascots();
     state?.surface.removeAttribute('data-prism-codex-surface');
     state?.auraView?.removeAttribute('data-prism-codex-aura-view');
     state?.greeting?.removeAttribute('data-prism-codex-greeting');
@@ -594,11 +591,15 @@
     homeRecords = '';
   }
 
+  function releaseMascots() {
+    mascotRoof?.dispose();
+    mascots?.dispose();
+    mascotStage?.remove();
+    mascotRoof = mascots = mascotStage = null;
+  }
   function syncMascotPreferences() {
     if (get('mascot') === 'off') {
-      mascots?.dispose();
-      mascotStage?.remove();
-      mascots = mascotStage = null;
+      releaseMascots();
       return;
     }
     mountMascots();
@@ -610,6 +611,7 @@
     mascotStage.className = 'ag-cs-crab ag-cs-dual-stage';
     mascotStage.setAttribute('data-prism-codex-pets', '');
     state.composer.append(mascotStage);
+    mascotRoof = root.__codexPrismObserveMascotRoof?.(mascotStage, () => state?.id);
     mascots = root.__agDualMascotRig.mountDualMascotStage(mascotStage, {
       reducedMotion: motionOff(),
       mascot: get('mascot'),
@@ -636,13 +638,13 @@
         if (state.id) closeStatistics();
         suspendedStatistics = null;
         state.id = next.id;
+        mascotRoof?.sync();
         setAttr(telemetry?.getPrimaryBar(), 'data-cascade-id', state.id ?? '');
         usage = snapshot = null;
         void telemetry?.refresh({ immediate: true });
       }
       if (mascots && !mascotStage?.isConnected) {
-        mascots.dispose();
-        mascots = mascotStage = null;
+        releaseMascots();
         mountMascots();
       }
       if (homeRecords && !homeStudio.hasConnectedPanel()) homeRecords = '';
@@ -657,12 +659,12 @@
       if (state) syncPermissionWarning();
       return state?.id ?? null;
     }
-
     releaseVisuals();
     state = next;
     usage = snapshot = null;
+    setAttr(state?.surface, 'data-prism-codex-surface', state?.view);
+    settings.syncWallpaperSurface(state?.surface);
     if (state) {
-      setAttr(state.surface, 'data-prism-codex-surface', state.view);
       if (state.view === 'conversation') setAttr(state.auraView, 'data-prism-codex-aura-view', '');
       setAttr(state.greeting, 'data-prism-codex-greeting', '');
       setAttr(state.greeting?.parentElement, 'data-prism-codex-intro', '');

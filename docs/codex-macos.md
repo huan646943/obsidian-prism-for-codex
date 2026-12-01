@@ -6,7 +6,9 @@ obsidian-prism-for-codex is an independent GPL-3.0-only port of Obsidian Prism f
 
 Run `node scripts/build-codex-macos.mjs` on macOS 13 or later with Xcode Command Line Tools and Node.js 22 or later. The default output is `dist/codex-macos/Prism-for-Codex-macOS-universal.dmg`. The disk image includes the universal app, Applications shortcut, and matching GPL source archive. Local builds use ad-hoc signing.
 
-Open the DMG and drag **Prism for Codex** into **Applications**. Save any drafts, quit running Codex windows, then open **Prism for Codex** and choose **Enable and launch**. Start future Prism-enabled sessions from the same launcher. Choose **Uninstall** there to unregister the watcher and remove its visual layer.
+Open **Prism for Codex** directly from the DMG and choose **Install and launch**. The installer copies the verified launcher into Applications and registers the watcher to use that copy. It falls back to the current user's Applications folder when the system location is unavailable. The DMG can then be ejected.
+
+Save any drafts and quit running Codex windows before launching. Start future Prism-enabled sessions from the installed launcher. Choose **Uninstall** there to unregister the watcher and remove its visual layer.
 
 ## Codex host integration
 
@@ -15,7 +17,8 @@ Open the DMG and drag **Prism for Codex** into **Applications**. Save any drafts
 - The four palette definitions carry upstream color values. The original character ripple sits behind Home Studio, while the original aura is used on conversations.
 - Home Studio reads up to 16 recent local conversation records listed in the sidebar. It uses the original overview and activity grid, and labels this data scope.
 - Cache and the circular context indicator sit immediately left of the model selector. Both open the shared statistics card with the original water vial. The adapter uses real local conversation data and shows a dash for unavailable values.
-- Pixel companions sit on the composer's upper edge. The watcher reattaches after renderer reload or launch through the installer. It replaces an older Prism renderer when a different package is enabled.
+- Pixel companions sit on the composer's upper edge or move above the active conversation's follow-up queue. The watcher reattaches after renderer reload or launch through the installer. The native Codex General setting **Follow-up behavior** controls whether a message is queued or sent to the running turn.
+- In **Prism Settings → Beta**, choose an image, MP4, or WebM and select **Apply** to save it in the current profile. **Clear** removes the staged selection and any saved wallpaper. JSON settings export excludes the wallpaper.
 - Model menus use the Prism panel, selection and effort-track colors. Inline file reviews use the Prism card and addition/deletion colors. Codex provides model selection, keyboard navigation, effort changes and file review actions.
 
 ## Local smoke test

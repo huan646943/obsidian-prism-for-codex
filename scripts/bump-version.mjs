@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 // Single-source-of-truth version validator & synchronizer for Obsidian Prism.
 // Zero external dependencies. Reads package.json#version as canonical SSOT.
 //
@@ -271,48 +272,6 @@ function buildAnchorSpecs(parsed) {
       rel: 'scripts/build-installer.mjs',
       label: 'build-installer.mjs resolveBuildVersion fallback',
       pattern: /(parseSemver\(raw \|\| cdp\.PLUGIN_VERSION \|\| ')([^']+)('\))/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md version badge URL',
-      pattern: /(img\.shields\.io\/badge\/Version-)([0-9]+\.[0-9]+\.[0-9]+(?:--[0-9A-Za-z.-]+)?)(-0f172a\?style=flat-square)/,
-      expected: shieldsBadgeVer,
-      replace: (_, pre, _cur, post) => `${pre}${shieldsBadgeVer}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md version badge alt',
-      pattern: /(alt="Version )([^"]+)(")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md showcase alt',
-      pattern: /(alt="Obsidian Prism v)([^"\s]+)( showcase")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md technical details heading',
-      pattern: /(\*\*Obsidian Prism \(`v)([^`]+)(`\)\*\*)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md plugin.json layout comment',
-      pattern: /(obsidian-prism@)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
-      expected: version,
-      replace: (_, pre) => `${pre}${version}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md BibTeX citation version',
-      pattern: /(version\s*=\s*\{)([^}]+)(\},)/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },

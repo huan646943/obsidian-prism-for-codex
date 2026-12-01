@@ -28,9 +28,21 @@ Cache and the circular context indicator sit to the left of the model selector. 
 
 Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
 
+Go to **Beta → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos play muted and pause in conversations or under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
+
 ## Build and install
 
-Requires the Codex desktop app, macOS 13 or later, Node.js 22 or later, and Xcode Command Line Tools.
+The universal installer runs on Apple Silicon and Intel with macOS 13 or later and the Codex desktop app. You can install from the DMG without Node.js or Xcode.
+
+1. Open `Prism-for-Codex-macOS-universal.dmg` and double-click **Prism for Codex**.
+2. Choose **Install and launch**. The installer copies itself to Applications, enables its background service, and opens Codex. Save your drafts and quit Codex first if it is already open.
+3. Eject the DMG after installation. Use the installed launcher for future sessions, or choose **Uninstall** there to turn off Prism.
+
+![The Prism for Codex disk image open in macOS Finder, showing the installer, Applications shortcut, and corresponding source archive](assets/codex/native/installer-volume.jpg)
+
+### Build from source
+
+Building requires Node.js 22 or later and Xcode Command Line Tools. Local builds use ad-hoc signing.
 
 ```sh
 git clone https://github.com/huan646943/obsidian-prism-for-codex.git
@@ -39,14 +51,14 @@ node scripts/build-codex-macos.mjs
 open dist/codex-macos/Prism-for-Codex-macOS-universal.dmg
 ```
 
-Drag **Prism for Codex** into **Applications**. Save any drafts and quit Codex. Open **Prism for Codex** and choose **Enable and launch**. Use the same launcher for future sessions or choose **Uninstall** there to turn off Prism.
-
 The universal DMG uses ad-hoc signing and includes the corresponding source. The per-user LaunchAgent connects over loopback. It uses local Codex usage events and keeps that data on the machine.
 
 Codex releases are versioned independently from upstream, beginning at **0.1.0**. The [Codex manifest](installer/macos/Codex/codex-package.json) drives the build and the version shown in Settings. Tags follow the `codex-v<version>` format.
 
 ## Attribution
 
-Based on Obsidian Prism by RMvdesi and contributors. This independent GPL-3.0-only port adds a Codex host adapter, settings integration, macOS installer, and regression tests. The project is unaffiliated with OpenAI, Google, and the upstream maintainers. [Upstream project](https://github.com/RMvdesi/obsidian-prism) · [Original Antigravity documentation in Chinese](./docs/README.zh-CN.md)
+An independent GPL-3.0-only port of Obsidian Prism by RMvdesi and contributors, based on upstream `v1.0.9-beta.2` (`bf64fdc`). The Codex integration, settings and effects, macOS installer, and tests were modified on 2026-12-01. The project is unaffiliated with OpenAI, Google, and the upstream maintainers. [Upstream source baseline](https://github.com/RMvdesi/obsidian-prism/tree/bf64fdc9ced2e485b60816e334601a565e1e144b) · [Original Antigravity documentation](https://github.com/RMvdesi/obsidian-prism)
+
+Each DMG includes `Prism-for-Codex-source.zip` with its corresponding source, build scripts, and license files.
 
 [License](LICENSE) · [Attribution notice](NOTICE) · [Third-party licenses](THIRD_PARTY_NOTICES.md)

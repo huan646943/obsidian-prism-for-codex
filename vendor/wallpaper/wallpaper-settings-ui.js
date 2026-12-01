@@ -1,4 +1,5 @@
 // Obsidian Prism - Channel 7 Wallpaper Settings UI (9-Locale, 0 innerHTML)
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -103,6 +104,7 @@
     const guard = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
     const resolveClient = () => (win && win.__agPrismWallpaper) || G.__agPrismWallpaper || null;
     const resolveBridge = () => (win && win.__agPrismWallpaperBridge) || G.__agPrismWallpaperBridge || resolveClient()?.bridge || null;
+    const localFileOnly = resolveBridge()?.localFileOnly === true;
     const existingHandle = slotEl.__agPrismWpUiHandle;
     if (existingHandle && existingHandle.root && existingHandle.root.parentElement === slotEl) {
       existingHandle.updateLang(resolveLang(doc, ctx));
@@ -136,6 +138,7 @@
     const pathRow = mk('div', 'ag-prism-wp-path-row'), pathInput = mk('input', 'ag-prism-wp-path-input');
     pathInput.type = 'text'; pathInput.setAttribute('data-testid', 'prism-wp-path-input'); pathInput.setAttribute('placeholder', pack.pathPh); pathInput.setAttribute('autocomplete', 'off'); pathInput.setAttribute('spellcheck', 'false');
     const pickBtn = mkBtn('ag-cs-thought-btn', pack.pickBtn, 'prism-wp-pick-btn'), applyBtn = mkBtn('ag-cs-thought-btn', pack.applyBtn, 'prism-wp-apply-btn'), clearBtn = mkBtn('ag-cs-thought-btn', pack.clearBtn, 'prism-wp-clear-btn');
+    if (localFileOnly) pathInput.readOnly = true;
     pathRow.appendChild(pathInput); pathRow.appendChild(pickBtn); pathRow.appendChild(applyBtn); pathRow.appendChild(clearBtn);
 
     const slidersGrid = mk('div', 'ag-prism-wp-sliders');
@@ -179,6 +182,7 @@
     function computeStatusView(st) {
       if (customStatus) return customStatus;
       const bridge = resolveBridge();
+      if (bridge?.pendingName) return { tone: 'pending', text: bridge.pendingMessage(curLang) };
       const online = st.bridgeOnline !== undefined ? st.bridgeOnline : Boolean(bridge?.isOnline?.());
       if (!online) return { tone: 'warn', text: pack.stOffline };
       if (st.lastError) return { tone: 'error', text: mapErrorCode(st.lastError, pack) };
@@ -196,10 +200,9 @@
         setBtnPressed(enableOnBtn, lastState.enabled);
         setBtnPressed(enableOffBtn, !lastState.enabled);
 
-        // 仅当输入框未聚焦时同步后端路径，防止打断用户输入
-        if (doc.activeElement !== pathInput && pathInput.value !== (lastState.mediaPath || '')) {
-          pathInput.value = lastState.mediaPath || '';
-        }
+        const pending = resolveBridge()?.pendingName;
+        const name = pending || lastState.mediaPath || '';
+        if ((localFileOnly || doc.activeElement !== pathInput) && pathInput.value !== name) pathInput.value = name;
 
         const op = Number.isFinite(Number(lastState.opacity)) ? Number(lastState.opacity) : 0.28;
         const bl = Number.isFinite(Number(lastState.blurPx)) ? Number(lastState.blurPx) : 4;
@@ -217,7 +220,9 @@
         const pBlur = lastState.pauseOnBlur !== false;
         pauseGrp.setAttribute('data-switch-on', pBlur ? '1' : '0');
         setBtnPressed(pauseOnBtn, pBlur); setBtnPressed(pauseOffBtn, !pBlur);
-        pickBtn.disabled = applyBtn.disabled = clearBtn.disabled = busy;
+        pickBtn.disabled = busy;
+        applyBtn.disabled = busy || (localFileOnly && !pending);
+        clearBtn.disabled = busy || (localFileOnly && !name);
         const sv = computeStatusView(lastState);
         statusEl.setAttribute('data-tone', sv.tone); statusEl.textContent = sv.text;
       });
@@ -232,7 +237,7 @@
         card.setAttribute('data-ag-cs-lang', curLang);
         titleEl.textContent = pack.title; descEl.textContent = pack.desc;
         enableOnBtn.textContent = pauseOnBtn.textContent = pack.on; enableOffBtn.textContent = pauseOffBtn.textContent = pack.off;
-        pathInput.setAttribute('placeholder', pack.pathPh);
+        pathInput.setAttribute('placeholder', localFileOnly ? pack.pickBtn : pack.pathPh);
         pickBtn.textContent = pack.pickBtn; applyBtn.textContent = pack.applyBtn; clearBtn.textContent = pack.clearBtn;
         opacityCtrl.lbl.textContent = pack.opacityLabel; blurCtrl.lbl.textContent = pack.blurLabel; dimCtrl.lbl.textContent = pack.dimLabel; convOverlayCtrl.lbl.textContent = pack.convOverlayLabel;
         fitLbl.textContent = pack.fitLabel; fitCoverBtn.textContent = pack.fitCover; fitContainBtn.textContent = pack.fitContain;
@@ -243,6 +248,11 @@
 
     function syncState(next) { if (next && typeof next === 'object') { lastState = { ...lastState, ...next }; renderUiFromState(); } }
 
+    function applyConfig(config) {
+      const client = resolveClient();
+      return client?.applyConfig?.(config) || { ...lastState, ...config, lastError: '' };
+    }
+
     async function saveConfigPatch(patch, opts = {}) {
       const bridge = resolveBridge();
       if (!bridge || !bridge.isOnline()) { customStatus = { tone: 'warn', text: pack.stOffline }; renderUiFromState(); return { ok: false, offline: true }; }
@@ -251,8 +261,7 @@
         const res = await bridge.saveConfig(patch);
         if (res && res.ok && res.config) {
           customStatus = null;
-          const client = resolveClient();
-          lastState = client && typeof client.applyConfig === 'function' ? client.applyConfig(res.config) : { ...lastState, ...res.config, lastError: '' };
+          lastState = applyConfig(res.config);
         } else {
           customStatus = { tone: 'error', text: mapErrorCode(res && res.code, pack) };
           if (res && res.config) lastState = { ...lastState, ...res.config };
@@ -262,6 +271,12 @@
     }
 
     enableOnBtn.addEventListener('click', () => {
+      if (localFileOnly) {
+        if (lastState.mediaPath) void saveConfigPatch({ enabled: true });
+        else if (resolveBridge()?.pendingName) applyBtn.focus();
+        else pickBtn.click();
+        return;
+      }
       const typed = String(pathInput.value || '').trim();
       void saveConfigPatch(typed && typed !== lastState.mediaPath ? { enabled: true, mediaPath: typed } : { enabled: true });
     });
@@ -275,16 +290,16 @@
       try {
         const res = await bridge.pickMedia({ autoEnable: true });
         if (res && res.canceled) customStatus = { tone: 'idle', text: pack.stCanceled };
+        else if (res?.pending) customStatus = null;
         else if (res && res.manualRequired) { customStatus = { tone: 'warn', text: pack.stManualLinux }; try { pathInput.focus?.(); } catch {} }
         else if (res && res.ok && res.config) {
           customStatus = null; pathInput.value = res.config.mediaPath || '';
-          const client = resolveClient();
-          lastState = client && typeof client.applyConfig === 'function' ? client.applyConfig(res.config) : { ...lastState, ...res.config, lastError: '' };
+          lastState = applyConfig(res.config);
         } else customStatus = { tone: 'error', text: mapErrorCode(res && res.code, pack) };
       } finally { busy = false; renderUiFromState(); }
     });
     applyBtn.addEventListener('click', () => { const typed = String(pathInput.value || '').trim(); void saveConfigPatch(typed ? { mediaPath: typed, enabled: true } : { mediaPath: '', enabled: false }); });
-    pathInput.addEventListener('keydown', (ev) => { if (ev && ev.key === 'Enter') { ev.preventDefault?.(); applyBtn.click?.(); } });
+    pathInput.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); applyBtn.click(); } });
 
     clearBtn.addEventListener('click', async () => {
       if (busy) return;
@@ -294,9 +309,8 @@
       try {
         const res = await bridge.clearMedia();
         if (res && res.ok && res.config) {
-          pathInput.value = ''; customStatus = { tone: 'idle', text: pack.stCleared };
-          const client = resolveClient();
-          lastState = client && typeof client.applyConfig === 'function' ? client.applyConfig(res.config) : { ...lastState, ...res.config, lastError: '' };
+          pathInput.value = ''; customStatus = { tone: 'idle', text: localFileOnly ? pack.stIdle : pack.stCleared };
+          lastState = applyConfig(res.config);
         } else customStatus = { tone: 'error', text: mapErrorCode(res && res.code, pack) };
       } finally { busy = false; renderUiFromState(); }
     });
@@ -343,8 +357,7 @@
     if (bridge && bridge.isOnline() && !lastState.mediaPath && !lastState.enabled) {
       void bridge.getConfig().then((res) => {
         if (res && res.ok && res.config) {
-          const liveClient = resolveClient();
-          syncState(liveClient && typeof liveClient.applyConfig === 'function' ? liveClient.applyConfig(res.config) : { ...res.config, bridgeOnline: true });
+          syncState({ bridgeOnline: true, ...applyConfig(res.config) });
         }
       });
     }

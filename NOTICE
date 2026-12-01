@@ -7,7 +7,7 @@ huan646943 (https://github.com/huan646943/obsidian-prism-for-codex). Modified on
 bf64fdc9ced2e485b60816e334601a565e1e144b. Changes include the Codex host
 adapter, macOS installer, adapted Prism components, and regression tests.
 The accompanying source archive contains the corresponding source and
-build instructions. The fork is unaffiliated with OpenAI, Google, and
+build instructions. The port is unaffiliated with OpenAI, Google, and
 the upstream maintainers.
 
 ================================================================================

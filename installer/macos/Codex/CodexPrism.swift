@@ -17,7 +17,8 @@ private let rendererModules = [
     "vial-core.js", "capsule-skin.js", "inline-fallback.js", "pulse-vial-bridge.js",
     "ripple-core.js", "ripple-worker.js", "home-ripple-host.js", "conv-aura.js", "prism-rim-canvas.js",
     "usage-core.js", "i18n-core.js", "i18n-locales.js", "home-studio-panel.js",
-    "settings-panel.js", "i18n-ext-beta4.js", "settings-ext-beta4.js", "font-customizer.js", "smooth-caret.js", "motion-engine.js", "codex-runtime.cjs",
+    "settings-panel.js", "i18n-ext-beta4.js", "settings-ext-beta4.js", "font-customizer.js", "smooth-caret.js", "motion-engine.js",
+    "wallpaper-client.js", "wallpaper-settings-ui.js", "codex-wallpaper.cjs", "codex-mascot-roof.cjs", "codex-runtime.cjs",
 ]
 private let payloadError = NSError(domain: service, code: 1, userInfo: [
     NSLocalizedDescriptionKey: "The Prism renderer resources are missing."
@@ -564,8 +565,7 @@ private struct Installation {
     }
 }
 
-private func install(_ installation: Installation) throws {
-    guard let executable = Bundle.main.executableURL else { throw payloadError }
+private func install(_ installation: Installation, executable: URL) throws {
     let launchAgent = installation.propertyList
     let manager = FileManager.default
     let parent = launchAgent.deletingLastPathComponent()
@@ -590,6 +590,15 @@ private func install(_ installation: Installation) throws {
             try manager.removeItem(at: launchAgent)
         }
         throw error
+    }
+}
+
+private func installLauncher(_ installation: Installation, in directory: URL) throws {
+    let lock = installation.propertyList.deletingPathExtension().appendingPathExtension("lock")
+    try LauncherDeployment.withInstallationLock(at: lock) {
+        try LauncherDeployment.install(from: Bundle.main.bundleURL, in: directory) { executable in
+            try install(installation, executable: executable)
+        }
     }
 }
 
@@ -670,8 +679,10 @@ private struct CodexPrism {
                         NSLocalizedDescriptionKey: "The command requires a dedicated temporary Codex test profile."
                     ])
                 }
-                if arguments.first == "--install-isolated" { try install(fixture) }
-                else { try await uninstall(fixture) }
+                if arguments.first == "--install-isolated" {
+                    let applications = profile.deletingLastPathComponent().appendingPathComponent("Applications", isDirectory: true)
+                    try installLauncher(fixture, in: applications)
+                } else { try await uninstall(fixture) }
             default:
                 try await setup()
             }
@@ -686,21 +697,26 @@ private struct CodexPrism {
     private static func setup() async throws {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
+        let chinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
         let alert = NSAlert()
         alert.messageText = bundleName
-        alert.informativeText = "Enable Prism and launch the Codex desktop app with the local renderer bridge."
-        alert.addButton(withTitle: "Enable and launch")
-        alert.addButton(withTitle: "Uninstall")
-        alert.addButton(withTitle: "Close")
+        alert.informativeText = chinese
+            ? "将 Prism 安装到应用程序目录，注册本机后台服务，然后启动 Codex。"
+            : "Install Prism in Applications, enable its local background service, and launch Codex."
+        alert.addButton(withTitle: chinese ? "安装并启动" : "Install and launch")
+        alert.addButton(withTitle: chinese ? "卸载" : "Uninstall")
+        alert.addButton(withTitle: chinese ? "取消" : "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            try install(.standard)
+            try installLauncher(.standard, in: LauncherDeployment.applicationsDirectory(for: Bundle.main.bundleURL))
             if try !launchCodex() {
-                show("Prism is enabled. Quit Codex and open it from Prism for Codex to activate the renderer bridge.")
+                show(chinese
+                    ? "Prism 已安装。保存草稿并退出 Codex 后，从应用程序里的 Prism for Codex 打开。"
+                    : "Prism is installed. Save your drafts, quit Codex, then open Prism for Codex in Applications.")
             }
         case .alertSecondButtonReturn:
             try await uninstall(.standard)
-            show("Prism has been disabled.")
+            show(chinese ? "Prism 已停用。" : "Prism has been disabled.")
         default: break
         }
     }

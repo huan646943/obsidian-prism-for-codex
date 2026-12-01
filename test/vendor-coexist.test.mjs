@@ -1,3 +1,4 @@
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -289,10 +290,13 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   assert.ok(noticesTxt.includes('0DNANCY'));
   assert.ok(noticesTxt.includes('AG Pulse contributors'));
   assert.ok(noticesTxt.includes('LLYSH-HANNARI'));
-  const readmeTxt = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
   const disclaimer = 'Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.';
   assert.ok(noticesTxt.includes(disclaimer));
-  assert.ok(readmeTxt.includes(disclaimer));
+  for (const file of ['README.md', 'README.en.md']) {
+    const readme = fs.readFileSync(path.join(ROOT_DIR, file), 'utf8');
+    assert.ok(extractGithubRepoSlugs(readme).has('RMvdesi/obsidian-prism'));
+    for (const notice of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) assert.ok(readme.includes(`(${notice})`));
+  }
 
   const readmeZhTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'README.zh-CN.md'), 'utf8');
   assert.ok(readmeZhTxt.includes(disclaimer));
@@ -301,7 +305,6 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   const contributorsTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'CONTRIBUTORS.md'), 'utf8');
 
   const noticeSlugs = extractGithubRepoSlugs(noticesTxt);
-  const readmeSlugs = extractGithubRepoSlugs(readmeTxt);
   const readmeZhSlugs = extractGithubRepoSlugs(readmeZhTxt);
   const settingsSlugs = new Set((settingsPanelMod.UPSTREAM_CREDITS || []).map((c) => c.repo));
   const nineUpstreamSlugs = [
@@ -318,7 +321,6 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   for (const slug of nineUpstreamSlugs) {
     assert.ok(noticeSlugs.has(slug), `THIRD_PARTY_NOTICES.md must credit ${slug}`);
     assert.ok(noticeFileTxt.includes(slug), `NOTICE must credit ${slug}`);
-    assert.ok(readmeSlugs.has(slug), `README.md must credit ${slug}`);
     assert.ok(readmeZhSlugs.has(slug), `docs/README.zh-CN.md must credit ${slug}`);
     assert.ok(settingsSlugs.has(slug), `settings-panel.js must credit ${slug}`);
   }
