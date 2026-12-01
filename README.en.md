@@ -10,43 +10,23 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/codex/hero-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="assets/codex/hero-light.webp">
-  <img src="assets/codex/hero-dark.webp" width="100%" alt="A Codex conversation with the Prism context vial, composer aurora, and pixel companions">
-</picture>
-
-<sub>Screenshots show the packaged Prism interface rendered in a browser fixture with sample conversations and usage.</sub>
-
-## Screenshots
+## Features
 
 ### Home Studio
 
 View recent activity, model usage, and available quotas from the home screen.
 
-![Studio overview and activity heatmap](assets/codex/home-studio.webp)
-
 ### Light and dark conversations
 
-| Dark conversation | Light conversation |
-| --- | --- |
-| ![Dark conversation with ambient composer glow](assets/codex/conversation-dark.webp) | ![Light conversation with the themed composer and pixel companions](assets/codex/conversation-light.webp) |
+Choose a light or dark palette for the composer, ambient glow, and pixel companions.
 
 ### Usage and model controls
 
 Cache and the circular context indicator sit to the left of the model selector. Both open the same statistics card. The reasoning slider changes its animation with the selected effort level.
 
-| Context and quotas | Reasoning effort |
-| --- | --- |
-| ![Statistics card with the animated context vial and quota bars](assets/codex/statistics-preview.png) | ![Model menu with the High effort particle slider](assets/codex/reasoning.webp) |
-
 ### Prism Settings
 
 Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
-
-| Dark settings | Light settings |
-| --- | --- |
-| [![Dark Prism Settings](assets/codex/settings-dark.webp)](assets/codex/settings-dark.webp) | [![Light Prism Settings](assets/codex/settings-light.webp)](assets/codex/settings-light.webp) |
 
 ## Build and install
 

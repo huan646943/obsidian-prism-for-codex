@@ -10,45 +10,23 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/codex/hero-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="assets/codex/hero-light.webp">
-  <img src="assets/codex/hero-dark.webp" width="100%" alt="Prism for Codex 的对话界面，包含上下文水位瓶、底部极光和像素宠物">
-</picture>
-
-<sub>截图由打包的 Prism 界面在浏览器测试环境中渲染，对话和统计使用示例数据。</sub>
-
-## 功能预览
+## 功能
 
 ### 首页 Studio
 
 在首页查看本机会话、常用模型、近期活跃度和可用配额。新建对话前即可看到字符波纹和像素宠物。
 
-![Studio 首页的用量卡片和活跃热力图，输入框上方有像素宠物](assets/codex/home-studio.webp)
-
 ### 深浅主题与输入框
 
 对话页支持深浅主题、底部极光、随鼠标变化的输入框边缘和主题光标。像素宠物会随输入框与统计卡状态变化。在 Retina 屏上保持相同的显示尺寸。
-
-| 深色对话 | 浅色对话 |
-| --- | --- |
-| ![深色对话页与底部极光](assets/codex/conversation-dark.webp) | ![浅色对话页与输入框](assets/codex/conversation-light.webp) |
 
 ### 用量统计与推理强度
 
 模型左边保留缓存百分比与上下文圆环，点击任一入口可查看同一张统计卡。卡内显示水位、模型、5 小时及每周配额、缓存和可用的速度数据。宿主未提供的数值显示为破折号。推理强度滑块的动画随选中档位变化。
 
-| 上下文统计 | 推理档位 |
-| --- | --- |
-| ![带实体水位瓶的上下文统计卡](assets/codex/statistics-preview.png) | ![推理强度为 High 的星点动画滑块](assets/codex/reasoning.webp) |
-
 ### Prism 设置
 
 点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
-
-| 深色设置 | 浅色设置 |
-| --- | --- |
-| [![深色 Prism 设置弹窗](assets/codex/settings-dark.webp)](assets/codex/settings-dark.webp) | [![浅色 Prism 设置弹窗](assets/codex/settings-light.webp)](assets/codex/settings-light.webp) |
 
 ## macOS 安装
 
