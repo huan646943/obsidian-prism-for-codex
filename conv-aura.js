@@ -1,4 +1,5 @@
 // Obsidian Prism — Conversation Horizon Aura Controller (.ag-cs-conv-aura-host)
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (root) {
   'use strict';
   const M = Math, G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -206,7 +207,12 @@
     rippleCore,
     setAttrIfChanged,
     runGuardedMut,
+    getHostTarget,
+    isHostRunning,
+    onFirstPaint,
   }) {
+    // The Codex fork supplies the page and task state while sharing the original aura.
+    const readRunning = (scope) => isHostRunning ? isHostRunning(scope) : isConvRunning(false, scope);
     let convAura = null, preferredView = null, overrideAmbient = null, overrideSpectrum = null;
     let externalAwaiting = null, externalErrorPending = false, wb = false;
     const WB = 'data-ag-cs-win-blur', PM_A = 'data-ag-cs-perf-mode';
@@ -258,6 +264,7 @@
     }
 
     function findConvAuraView() {
+      if (getHostTarget) return getHostTarget();
       const d = getD();
       if (!d || !isHomeRippleEnabled() || d.querySelector('.agy-home')) return null;
       if (isValidConvView(preferredView)) return preferredView;
@@ -302,7 +309,7 @@
     function advancePhase(now = readNowMs()) {
       const a = convAura;
       if (!a || !a.host || !a.host.isConnected) return 'off';
-      const scope = a.convView || null, rNow = isConvRunning(false, scope);
+      const scope = a.convView || null, rNow = readRunning(scope);
       const aNow = externalAwaiting !== null ? !!(externalAwaiting) : isAwaitingDecision(false, scope);
       const fErr = externalErrorPending || (!rNow && consumeFreshDomError(scope));
       if (externalErrorPending) externalErrorPending = false;
@@ -370,7 +377,7 @@
       if (isDestroyed() || !isHomeRippleEnabled()) return;
       const cv = findConvAuraView();
       if (!cv) return;
-      isConvRunning(false, cv);
+      readRunning(cv);
       if (externalAwaiting === null) isAwaitingDecision(false, cv);
     }
 
@@ -386,7 +393,7 @@
 
       const readSize = () => [seatParent.clientWidth || convView.clientWidth || 0, seatParent.clientHeight || convView.clientHeight || 0];
       const readPhase = () => {
-        const r = isConvRunning(false, convView);
+        const r = readRunning(convView);
         const a = externalAwaiting !== null ? !!(externalAwaiting) : isAwaitingDecision(false, convView);
         return [r, a ? 'awaiting-decision' : r ? 'running' : 'idle'];
       };
@@ -649,7 +656,14 @@
         }
         lastGpuDrawAt = now; layout();
         const hasBuf = state.width > 0 && state.height > 0 && hasCvBuf();
-        const paint = (o, st) => { if (!hasBuf) return; if (st) state.glow?.invalidate?.(); invokeConvGlowDraw(state.glow, now, dark, st, o, ambient, spectrum); state.drawCount += 1; drawnOnce = true; };
+        const paint = (o, st) => {
+          if (!hasBuf) return;
+          if (st) state.glow?.invalidate?.();
+          invokeConvGlowDraw(state.glow, now, dark, st, o, ambient, spectrum);
+          if (!drawnOnce) onFirstPaint?.(host);
+          state.drawCount += 1;
+          drawnOnce = true;
+        };
         if (stErr) {
           state.pendingErrorClear = false; if (hasCvBuf()) try { state.glow?.clear?.(); } catch {}
           setPh(state, 'idle', now - IDLE_MS);

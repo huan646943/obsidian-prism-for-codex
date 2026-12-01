@@ -1,3 +1,4 @@
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -553,6 +554,43 @@ function makeSnap(usedTokens, { maxTokens = 512000, compacted = false, sampledAt
     },
   };
 }
+
+test('host-supplied snapshot keeps the upstream bar and clears usage on a conversation switch', async () => {
+  const env = createCompactMockEnv({ cid: CID_1 });
+  let selection = CID_1;
+  const zero = makeSnap(0);
+  const ctl = inlineMod.createTelemetryController({
+    window: env.window,
+    document: env.document,
+    isConversation: () => true,
+    getConversationId: () => selection,
+    readSnapshot: id => id === CID_1 ? zero : null,
+    getAnchors: () => [env.footer],
+    insertBar(anchor, bar) {
+      anchor.appendChild(bar);
+      return true;
+    },
+  });
+  try {
+    ctl.sync({ telemetryModule: 'on', language: 'en' });
+    await ctl.refresh({ immediate: true });
+    const host = ctl.getPrimaryBar();
+    const context = host.shadowRoot.getElementById('context-percent');
+    const card = host.shadowRoot.getElementById('context-card');
+    assert.equal(context.textContent, '0%');
+    assert.equal(card.hidden, true);
+
+    selection = CID_2;
+    await ctl.refresh({ immediate: true });
+    assert.equal(context.textContent, '—');
+    assert.equal(host.shadowRoot.getElementById('context-tokens').textContent, '—');
+    assert.equal(host.shadowRoot.getElementById('five-balance').textContent, '—');
+    assert.equal(ctl.getBars().length, 1);
+  } finally {
+    ctl.destroy();
+  }
+  assert.equal(ctl.getBars().length, 0);
+});
 
 test('U9 Frontend: /compact Enter, send click, slash option & Stop-button removal trigger fast freshContext refresh and auto-stop on drop (incl. second /compact)', async () => {
   const env = createCompactMockEnv({ cid: CID_1 });

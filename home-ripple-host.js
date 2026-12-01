@@ -1,4 +1,5 @@
 // Obsidian Prism — Home & Conv Ripple Host
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (root) {
   'use strict';
   const M = Math, { max, min, floor, round, ceil, abs, hypot, pow } = M, G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -22,7 +23,8 @@
   const NOOP_W = { active: NF, disturb: N, advance: N };
   const pAmb = (r) => G.__agPrismRipple?.parseAmbientScale ? G.__agPrismRipple.parseAmbientScale(r) : r == null || r === '' ? 1 : cl(+r > 1 ? +r / 100 : isFin(+r) ? +r : 1, 0, 1);
 
-  function createHomeRippleController({ rippleCore: rc, isDestroyed: isD, isAllowed, isGlowAllowed, isConvAllowed, getConvLevel, isConvRunning, isDarkTheme, motionReduced: mRed, getMinFrameGapMs, getAmbientIntensity, getAccentTone, setAttrIfChanged: sa, onPointerPressMascot }) {
+  // The Codex fork can supply the live canvas container while sharing the original renderer.
+  function createHomeRippleController({ rippleCore: rc, isDestroyed: isD, isAllowed, isGlowAllowed, isConvAllowed, getConvLevel, isConvRunning, isDarkTheme, motionReduced: mRed, getMinFrameGapMs, getAmbientIntensity, getAccentTone, setAttrIfChanged: sa, onPointerPressMascot, getHostTarget, onFirstPaint }) {
   let rm = null, cHost = null, timer = 0, rRaf = 0, recT = 0, recRaf = 0, rzT = 0, mAt = 0, tideAt = 0, ro = null, unWin = null, syncMFn = null, strChk = null, refLv = null;
   const html = () => docOf()?.documentElement || null, rw = () => G.__agPrismRippleWorker || null, gH = (k) => ga(html(), k);
   const fAll = () => !!isAllowed(), gAll = () => (isF(isGlowAllowed) ? !!isGlowAllowed() : fAll());
@@ -41,6 +43,7 @@
   const convLv = () => { if (isF(isConvAllowed) && !isConvAllowed()) return 'off'; if (isF(getConvLevel)) { const v = getConvLevel(); return v === true || v === 'true' || v === 'on' ? 'medium' : v === 'subtle' || v === 'medium' || v === 'full' ? v : 'off'; } return isF(isConvAllowed) && isConvAllowed() ? 'medium' : 'off'; };
 
   function resolveTarget() {
+    if (isF(getHostTarget)) return getHostTarget();
     const d = docOf();
     if (!d) return null;
     const home = d.querySelector('.agy-home');
@@ -379,6 +382,7 @@
           else { gZero = false; gl?.draw?.(aT, { dark: pal.dark, still, strength: inT ? au.strength : 1, reach: au.reach, ambientIntensity: amb, spectrum: sp }); }
         }
         if (cv && hasFSz()) fl.draw(aT, pal, still);
+        if (!drawn) onFirstPaint?.(host);
         drawn = true;
       }
       if (isD() || hP() || still || noRen() || !(inT || busy || inI || aRec)) enterIdleSleep(); else wake();

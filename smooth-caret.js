@@ -1,4 +1,5 @@
 // Obsidian Prism — FastDOM Smooth Typing Caret Engine
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 // Separates measure & mutate phases with zero forced layout reflow.
 
 (function (G) {
@@ -11,6 +12,7 @@
   const A_HOST = 'data-ag-cs-caret-host';
   const A_VIS = 'data-ag-cs-caret-visible';
   const A_TYP = 'data-ag-cs-caret-typing';
+  const A_EMPTY = 'data-ag-cs-caret-empty';
   const S_CARET = '.ag-cs-smooth-caret';
   const M = Math;
   const isFn = (v) => typeof v === 'function';
@@ -44,7 +46,11 @@
     return +(M.round(v * d) / d).toFixed(3);
   }
 
-  function createSmoothCaretController({ isDestroyed, isEnabled, setAttrIfChanged, runGuardedMut }) {
+  function createSmoothCaretController({
+    isDestroyed, isEnabled, setAttrIfChanged, runGuardedMut,
+    limitBlockHeight = false, usesNativeCaret,
+    editorSelector = '[data-testid="agent-input-box"] [contenteditable="true"]',
+  }) {
     let tm = null, raf = 0, blinkAt = 0;
     let pTyp = false, pRef = false, pScr = false;
     let mEpoch = 1, sEpoch = 1, edList = [], scanAt = 0;
@@ -108,7 +114,10 @@
       let rec = mCache.get(ed);
       if (rec && !force && rec[3] === mEpoch) return rec;
       const cs = isFn(getComputedStyle) ? getComputedStyle(ed) : null;
-      const pf = (k, d) => parseFloat(cs?.[k]) || d;
+      const pf = (k, d) => {
+        const value = parseFloat(cs?.[k]);
+        return Number.isFinite(value) ? value : d;
+      };
       const fs = pf('fontSize', 14), gh = M.max(16, M.min(24, M.round(fs * 1.28)));
       const dh = M.max(16, M.min(28, pf('lineHeight', fs * 1.5)));
       rec = [pf('paddingLeft', 8), gh, pf('paddingTop', 8) + M.max(0, M.round((dh - gh) / 2)), mEpoch];
@@ -119,8 +128,10 @@
     function measureBox(doc, ed, refresh, hasSel, range, isCol) {
       const edR = rectOf(ed), [padL, gh, emptyTop] = getMetrics(ed, refresh), NO_BOX = { collapsed: false };
       const mkBox = (left, top, height) => {
-        if ((ed.scrollHeight || 0) > (ed.clientHeight || 0) + 2 && edR.height > 0 && (top < edR.top - 4 || top + height > edR.bottom + 6)) return NO_BOX;
-        return { collapsed: true, left, top, height };
+        // A collapsed element range can span an entire block or placeholder.
+        const caretHeight = limitBlockHeight && height > gh * 1.5 ? gh : height;
+        if ((ed.scrollHeight || 0) > (ed.clientHeight || 0) + 2 && edR.height > 0 && (top < edR.top - 4 || top + caretHeight > edR.bottom + 6)) return NO_BOX;
+        return { collapsed: true, left, top, height: caretHeight };
       };
       const mkR = (r, l) => mkBox(l ?? r.left, r.top, r.height);
       const saveProbe = (r) => {
@@ -234,7 +245,7 @@
     function resolveEditors(doc, ae, refresh) {
       const now = Date.now();
       if (!refresh && edList.length && now - scanAt < 1200 && edList.every((e) => e && e.isConnected !== false) && (!(ae?.isContentEditable || ae?.getAttribute?.('contenteditable') === 'true') || edList.includes(ae))) return edList;
-      edList = [...doc.querySelectorAll('[data-testid="agent-input-box"] [contenteditable="true"]')];
+      edList = [...doc.querySelectorAll(editorSelector)];
       scanAt = now;
       return edList;
     }
@@ -278,7 +289,7 @@
           if (prev[3] === scKey) continue;
           scrolledOnly = true;
         }
-        const measured = measureBox(doc, ed, refresh, rc > 0, r0, col);
+        const measured = usesNativeCaret?.(ed) ? null : measureBox(doc, ed, refresh, rc > 0, r0, col);
         const hostRect = measured?.collapsed ? rectOf(host) : null;
         sigCache.set(ed, [sigStr, fn, pn, scKey, !(measured?.collapsed && hostRect)]);
         list.push([ed, host, focused, measured, hostRect, host.clientLeft || 0, host.clientTop || 0, hsl, hst, isQuickEmpty(ed, fn), scrolledOnly]);
@@ -320,6 +331,8 @@
             if (!prev || prev[2] !== h) cs.height = hs;
           }
           prevSt.set(caret, [x, y, h, empty]);
+          if (empty) setAttrIfChanged(caret, A_EMPTY, '1');
+          else rmAttr(caret, A_EMPTY);
           setAttrIfChanged(caret, A_VIS, '1');
           setAttrIfChanged(ed, A_CARET, '1');
           const now = Date.now(), ms = isTyping ? 420 : prev && moved && now - blinkAt >= 60 ? 220 : 0;

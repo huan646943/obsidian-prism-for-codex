@@ -1,4 +1,5 @@
 // Obsidian Prism Home Studio Panel
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (G) {
   'use strict';
   if (!G) return;
@@ -103,7 +104,7 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
   const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);
 
   const createHomeStudioPanelController = (cfg) => {
-    const { usageCore, storageUsageCacheKey = 'ag-prism:trajRollup.v1', waitTickMs = 120, getHomeLayout, getLang, uiText, getDisplayName, ensureHooks, canMountRealCanvas, setAttrIfChanged, runGuardedMut } = cfg;
+    const { usageCore, storageUsageCacheKey = 'ag-prism:trajRollup.v1', waitTickMs = 120, getHomeLayout, getLang, uiText, getDisplayName, ensureHooks, canMountRealCanvas, setAttrIfChanged, runGuardedMut/* codex-only */, getHostGreeting/* end-codex-only */ } = cfg;
     const scOpt = cfg.scopeKey || '', isHostDead = cfg.isDestroyed;
     let disposed = false;
     const isDestroyed = () => disposed || !!isHostDead?.(), usageRecords = new Map(), replacedGreetings = new Map(), stApi = getStoreApi();
@@ -229,6 +230,7 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
 
     const refreshLiveTelemetrySnapshot = (force = false, opts = null) => {
       if (isDestroyed()) return liveQuotaSnap;
+      /* codex-only */if (getHostGreeting) return liveQuotaSnap;/* end-codex-only */
       const win = getWin(), qk = 'quotaContext', chk = (c) => (c && c !== qCtx ? clearQuota(c) : qGen);
       let gen = chk(win.__agPrismMetricsLast?.[qk]);
       if (quotaPending) return quotaPending;
@@ -487,8 +489,8 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
       const d = getDoc(), st = d?.head && d.getElementById(STUDIO_STYLE_ID);
       if (d?.head && (!st || st.textContent !== STUDIO_EXTRA_CSS)) runGuardedMut(() => { if (st) st.textContent = STUDIO_EXTRA_CSS; else { const s = mk('style', '', STUDIO_EXTRA_CSS, { 'data-ag-owned': '1' }); s.id = STUDIO_STYLE_ID; ap(d.head, s); } });
       const home = d?.querySelector('.agy-home');
-      if (!home) { parkPanelSeat(); return null; }
-      const greeting = home.querySelector('[data-testid="home-greeting"]');
+      if (!home/* codex-only */ && !getHostGreeting/* end-codex-only */) { parkPanelSeat(); return null; }
+      const greeting = /* codex-only */getHostGreeting ? getHostGreeting() : /* end-codex-only */home.querySelector('[data-testid="home-greeting"]');
       if (!greeting?.parentElement) return null;
       if (!panelBody) { panelSeat = markNoTr(dv(HC + 'panel-seat', { 'data-ag-owned': '1' })); panelEl = mk('section', HC + 'panel'); panelBody = dv(HC + 'panel-body'); ap(panelSeat, panelEl); }
       if (panelBody.parentElement !== panelEl) ap(panelEl, panelBody);
@@ -695,8 +697,22 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
       cachedAggData = null; clearQuota();
     };
 
+    /* codex-only */
+    // The Codex host supplies local rollups while the original Studio view handles display.
+    const updateHostRollups = (records, quotas) => {
+      if (!getHostGreeting) return;
+      usageRecords.clear();
+      for (const record of records) usageRecords.set(record.cascadeId, record);
+      usageHasData = true;
+      usageDataEpoch += 1;
+      liveQuotaSnap = quotas;
+      quotaEpoch += 1;
+      renderHomePanel();
+    };
+    /* end-codex-only */
     return {
       scheduleUsageRollupRefresh, refreshUsageRollup, refreshLiveTelemetrySnapshot, syncGreeting, restoreGreetings, parkPanelSeat, unmountPanelSeat, renderHomePanel, flushUsageCacheNow, clearQuota, dispose,
+      /* codex-only */updateHostRollups,/* end-codex-only */
       wasHero: () => wasHero, getScopeKey: () => curScope,
       getUsageRecordsCount: () => cacheStore?.n() ?? usageRecords.size,
       hasConnectedPanel: () => !!(panelEl && panelEl.isConnected),

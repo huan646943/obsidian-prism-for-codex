@@ -1,0 +1,580 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Modified for Prism for Codex by huan646943 on 2026-12-01.
+ */
+(() => {
+  const root = globalThis;
+  if (root.__codexPrismSettings) return;
+  const key = 'prism-for-codex.settings';
+  const legacyKey = 'prism-for-codex.palette';
+  const appearance = {
+    palette: ['obsidian', 'host', 'warm'],
+    lightPreset: ['crystal', 'alabaster'],
+    darkAuraStyle: ['prism', 'neon'],
+    darkAura: ['balanced', 'subtle', 'vivid'],
+    accentTone: ['follow', 'cobalt', 'iris', 'amber', 'mono'],
+    ambientIntensity: ['100', '0', '35', '70'],
+    motionLevel: ['ultra', 'off', 'subtle', 'standard'],
+    performanceMode: ['balanced', 'performance', 'quality'],
+    sidebarRestyle: [true, false],
+    sidebarCompact: [false, true],
+    composerRestyle: [true, false],
+    smoothCaret: [true, false],
+    homeGlow: [true, false],
+    homeLayout: ['studio', 'classic', 'off'],
+    effortSliderModule: ['auto', 'on', 'off'],
+  };
+  const supported = new Set([
+    ...Object.keys(appearance), 'targetFps', 'homeRipple', 'convRipple', 'sidebarNavFold',
+    'language', 'mascot', 'logoInk', 'placeholderStyle', 'scrollBottomMotion',
+    'telemetryModule', 'telemetryQuotaMode',
+    'codeFont', 'codeFontCustom', 'chatFont', 'chatFontCustom', 'codeLigatures',
+  ]);
+  const includeSetting = name => supported.has(name);
+  // @host-compat Codex navigation rail, separate from the project and chat list.
+  const navigationRail = '[data-app-navigation-rail]';
+  const settingsTrigger = '[data-prism-codex-settings-trigger]';
+  const usageTrack = 'path[stroke="var(--color-usage-meter-track)"]';
+  const usageLabels = ['Usage', '用量', 'Utilisation'];
+  const extraNavigation = '[data-app-navigation-rail] :is([data-sidebar-destination="builtin:automations"],[data-sidebar-destination="builtin:customize"],[data-sidebar-destination="builtin:sites"],[data-sidebar-destination="builtin:pull-requests"])';
+  const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
+  let stored;
+  function reload() {
+    const legacy = read(legacyKey);
+    const initial = {};
+    if (legacy === 'warm' || legacy === 'obsidian') initial.palette = legacy;
+    if (legacy === 'alabaster' || legacy === 'crystal') initial.lightPreset = legacy;
+    try {
+      const config = JSON.parse(read(key));
+      stored = { ...initial, ...config };
+    } catch { stored = initial; }
+  }
+  reload();
+  const getAppearance = name => {
+    const choices = appearance[name];
+    return choices.includes(stored[name]) ? stored[name] : choices[0];
+  };
+  const attrs = {
+    'data-ag-cs-ambient': 'ambientIntensity',
+    'data-ag-cs-dark-aura': 'darkAura',
+    'data-ag-cs-dark-aura-style': 'darkAuraStyle',
+    'data-ag-cs-accent-tone': 'accentTone',
+    'data-prism-codex-caret-tint': 'smoothCaret',
+    'data-ag-cs-motion': 'motionLevel',
+    'data-ag-cs-perf-mode': 'performanceMode',
+    'data-prism-codex-sidebar': 'sidebarRestyle',
+    'data-prism-codex-sidebar-compact': 'sidebarCompact',
+    'data-prism-codex-composer-style': 'composerRestyle',
+    'data-prism-codex-home-glow': 'homeGlow',
+    'data-prism-codex-home-layout': 'homeLayout',
+    'data-prism-codex-effort-module': 'effortSliderModule',
+  };
+  const fixedAttrs = ['data-ag-cs-theme', 'data-ag-cs-palette', 'data-ag-cs-light-preset'];
+  const applyAppearance = (html, dark) => {
+    const lightPreset = getAppearance('lightPreset');
+    const choice = getAppearance('palette');
+    const palette = dark ? choice === 'warm' ? 'warm' : 'obsidian' : choice === 'warm' ? 'alabaster' : lightPreset;
+    const next = {
+      'data-prism-codex': palette,
+      'data-ag-cs-theme': dark ? 'dark' : 'light',
+      'data-ag-cs-palette': choice,
+      'data-ag-cs-light-preset': lightPreset,
+    };
+    for (const [attr, name] of Object.entries(attrs)) next[attr] = String(getAppearance(name));
+    const intensity = getAppearance('ambientIntensity') + '%';
+    if (html.style.getPropertyValue('--prism-ambient-intensity') !== intensity) {
+      html.style.setProperty('--prism-ambient-intensity', intensity);
+    }
+    for (const [attr, value] of Object.entries(next)) {
+      if (html.getAttribute(attr) !== value) html.setAttribute(attr, value);
+    }
+    return palette;
+  };
+  const clearAppearance = html => {
+    for (const attr of ['data-prism-codex', ...fixedAttrs, ...Object.keys(attrs)]) html?.removeAttribute(attr);
+    html?.style.removeProperty('--prism-ambient-intensity');
+  };
+  function validated(patch) {
+    const panel = root.__agPrismSettingsPanel;
+    for (const name of Object.keys(patch)) if (!includeSetting(name)) delete patch[name];
+    const result = panel.validateImportedConfigJson(JSON.stringify(patch));
+    return result.ok ? result.settings : {};
+  }
+  function create({ onChange, onOpen, isWarning, editorSelector }) {
+    const panel = root.__agPrismSettingsPanel;
+    const defaults = panel.getDefaultSettingsPatch();
+    const i18n = root.__agCsI18nCore;
+    let config = { ...defaults, ...validated({ ...stored }) };
+    const get = name => config[name];
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let composingEditor = null;
+    let windowFocused = document.hasFocus();
+    const caretEnabled = () => windowFocused && !composingEditor?.isConnected && get('composerRestyle') && get('smoothCaret') && get('motionLevel') !== 'off' && !reducedMotion.matches && !isWarning();
+    const completionAttributes = ['data-cumberbatch', 'data-ghost-text', 'data-inline-completion'];
+    const inlineCompletion = completionAttributes.map(attr => '[' + attr + ']').join(',');
+    const usesNativeCaret = editor => {
+      if (editor.querySelector(inlineCompletion) || editor.getAttribute('aria-activedescendant')) return true;
+      const popup = editor.getAttribute('aria-controls');
+      return editor.getAttribute('aria-expanded') === 'true' && popup && document.getElementById(popup)?.getAttribute('role') === 'listbox';
+    };
+    const caret = root.__agPrismSmoothCaret.createSmoothCaretController({
+      limitBlockHeight: true, usesNativeCaret, editorSelector, isDestroyed: () => false, isEnabled: caretEnabled,
+      setAttrIfChanged: (element, attr, value) => {
+        if (element.getAttribute(attr) !== value) element.setAttribute(attr, value);
+      },
+      runGuardedMut: fn => fn(),
+    });
+    const listeners = new AbortController();
+    const capture = { capture: true, passive: true, signal: listeners.signal };
+    let observedEditor, nativeMode;
+    const editorObserver = new MutationObserver(() => {
+      if (!observedEditor) return;
+      const useNative = Boolean(usesNativeCaret(observedEditor));
+      if (useNative === nativeMode) return;
+      nativeMode = useNative;
+      caret.invalidateSelection();
+      caret.queue(false, true);
+    });
+    function observeEditor(editor) {
+      if (editor === observedEditor) return;
+      editorObserver.disconnect();
+      observedEditor = editor;
+      if (!editor) return;
+      nativeMode = Boolean(usesNativeCaret(editor));
+      editorObserver.observe(editor, { childList: true, subtree: true, attributes: true,
+        attributeFilter: [...completionAttributes, 'aria-activedescendant', 'aria-controls', 'aria-expanded'],
+      });
+    }
+    function refreshCaret() {
+      if (caretEnabled()) {
+        observeEditor(document.activeElement?.closest?.(editorSelector));
+        caret.queue(false, false, true);
+      } else {
+        observeEditor(null);
+        caret.teardown();
+      }
+    }
+    root.addEventListener('focus', () => {
+      windowFocused = true;
+      refreshCaret();
+    }, { signal: listeners.signal });
+    root.addEventListener('blur', () => {
+      windowFocused = false;
+      refreshCaret();
+    }, { signal: listeners.signal });
+    document.addEventListener('compositionstart', event => {
+      const editor = event.target.closest?.(editorSelector);
+      if (editor) {
+        composingEditor = editor;
+        caret.teardown();
+      }
+    }, capture);
+    document.addEventListener('compositionend', event => {
+      if (!composingEditor || event.target.closest?.(editorSelector) !== composingEditor) return;
+      composingEditor = null;
+      caret.queue(false, false, true);
+    }, capture);
+    document.addEventListener('focusout', event => {
+      const editor = event.target.closest?.(editorSelector);
+      if (!editor) return;
+      if (composingEditor === editor) composingEditor = null;
+      observeEditor(null);
+      caret.teardown();
+    }, capture);
+    for (const type of ['focusin', 'input', 'selectionchange', 'scroll']) {
+      document.addEventListener(type, event => {
+        if (!caretEnabled()) return;
+        if (type === 'focusin') observeEditor(event.target.closest?.(editorSelector));
+        if (type === 'selectionchange') caret.invalidateSelection();
+        if (type === 'selectionchange' || type === 'scroll' || event.target.closest?.(editorSelector)) {
+          caret.queue(type === 'input', false, type === 'focusin', type === 'scroll');
+        }
+      }, capture);
+    }
+    document.addEventListener('click', event => {
+      if (get('scrollBottomMotion') !== 'instant' && !reducedMotion.matches && get('motionLevel') !== 'off') return;
+      const button = event.target.closest?.('button[class~="group/scroll-to-bottom"]');
+      if (!button || button.disabled || button.getAttribute('aria-hidden') === 'true') return;
+      const scroller = button.closest('[data-app-action-timeline-scroll]');
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+    }, { capture: true, passive: true, signal: listeners.signal });
+    const getLang = () => i18n.normalizeLanguage(get('language') === 'auto' ? navigator.language : get('language'), 'en');
+    const caretLabels = {
+      'zh-CN': ['主题光标', '输入框聚焦时使用 2 px 光标。输入法和补全沿用 Codex 原生光标。'],
+      'zh-TW': ['主題游標', '輸入框取得焦點時使用 2 px 游標。輸入法和補全沿用 Codex 原生游標。'],
+      ja: ['テーマカーソル', '通常は 2 px、入力方式や補完では Codex 標準のカーソルを使います。'],
+      ko: ['테마 커서', '일반 입력에는 2 px 커서를, 입력기와 자동 완성에는 Codex 기본 커서를 사용합니다.'],
+      es: ['Cursor del tema', 'Usa un cursor de 2 px al editar y el de Codex al componer o completar.'],
+      fr: ['Curseur du thème', 'Utilise un curseur de 2 px en édition et celui de Codex pour la composition et la complétion.'],
+      de: ['Design-Cursor', 'Verwendet 2 px beim Schreiben und den Codex-Cursor bei Eingabemethoden und Ergänzungen.'],
+      tr: ['Tema imleci', 'Düzenlemede 2 px, giriş yöntemi ve tamamlamada Codex imleci kullanır.'],
+    };
+    const uiText = lang => {
+      const [setSmoothCaretTitle, setSmoothCaretDesc] = caretLabels[lang] ||
+        ['Theme caret', 'Use a 2 px caret in the focused editor. Codex draws its own caret during composition and completions.'];
+      return { ...root.__agCsLocales.getUiStrings(lang), setSmoothCaretTitle, setSmoothCaretDesc };
+    };
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('data-prism-codex-settings-trigger', '');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', 'prism-codex-settings');
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNamespace, 'svg');
+    icon.setAttribute('data-prism-codex-settings-icon', '');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('viewBox', '0 0 20 20');
+    for (const [color, outline] of [
+      ['cyan', 'M10 2.7 2.6 15.7 10 11.4Z'],
+      ['violet', 'M10 2.7 10 11.4 17.4 15.7Z'],
+      ['blue', 'M10 11.4 2.6 15.7H17.4Z'],
+    ]) {
+      const facet = document.createElementNS(svgNamespace, 'path');
+      facet.setAttribute('data-prism-codex-facet', color);
+      facet.setAttribute('d', outline);
+      icon.append(facet);
+    }
+    const outline = document.createElementNS(svgNamespace, 'path');
+    outline.setAttribute('d', 'M10 2.7 17.4 15.7H2.6L10 2.7Zm0 0v8.7m0 0 7.4 4.3m-7.4-4.3-7.4 4.3');
+    icon.append(outline);
+    button.append(icon);
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.setAttribute('data-prism-codex-nav-toggle', '');
+    more.textContent = '⋯';
+    let rail = null;
+    let expanded = false;
+    function syncNavigation(sidebar) {
+      const extra = sidebar?.querySelector(extraNavigation);
+      const next = extra?.closest('[data-app-navigation-rail]') ?? null;
+      if (rail !== next) {
+        rail?.removeAttribute('data-prism-codex-nav-collapsed');
+        rail = next;
+      }
+      if (!get('sidebarRestyle') || get('sidebarNavFold') !== 'on' || !extra) {
+        rail?.removeAttribute('data-prism-codex-nav-collapsed');
+        if (document.activeElement === more) button.focus({ preventScroll: true });
+        more.remove();
+        expanded = false;
+        return;
+      }
+      if (more.parentElement !== extra.parentElement) {
+        rail.querySelector('[data-prism-codex-nav-toggle]')?.remove();
+        extra.before(more);
+      }
+      rail.toggleAttribute('data-prism-codex-nav-collapsed', !expanded);
+      const label = uiText(getLang()).sidebarMoreLabel || 'More';
+      if (more.title !== label) {
+        more.setAttribute('aria-label', label);
+        more.title = label;
+      }
+      const state = String(expanded);
+      if (more.getAttribute('aria-expanded') !== state) more.setAttribute('aria-expanded', state);
+    }
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      syncNavigation(more.closest('[data-app-shell-page-sidebar]'));
+    });
+    const dialog = document.createElement('dialog');
+    dialog.id = 'prism-codex-settings';
+    dialog.setAttribute('aria-labelledby', 'prism-codex-settings-title');
+    const title = document.createElement('h2');
+    title.id = 'prism-codex-settings-title';
+    const version = '1.0.9-beta.2';
+    const versionBadge = document.createElement('span');
+    versionBadge.textContent = 'v' + version;
+    const titleLine = document.createElement('div');
+    titleLine.className = 'prism-codex-settings-title-line';
+    titleLine.append(title, versionBadge);
+    const summary = document.createElement('p');
+    const heading = document.createElement('div');
+    heading.append(titleLine, summary);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.autofocus = true;
+    close.textContent = '×';
+    const header = document.createElement('header');
+    header.append(heading, close);
+    const mountPoint = document.createElement('div');
+    dialog.append(header, mountPoint);
+    const labels = {
+      'zh-CN': ['Prism 设置', '关闭', '此设置依赖 Antigravity 或其守护进程。'],
+      'zh-TW': ['Prism 設定', '關閉', '此設定依賴 Antigravity 或其背景程式。'],
+      ja: ['Prism 設定', '閉じる', 'Antigravity またはバックグラウンドサービスが必要です。'],
+      ko: ['Prism 설정', '닫기', 'Antigravity 또는 백그라운드 서비스가 필요합니다.'],
+      es: ['Ajustes de Prism', 'Cerrar', 'Requiere Antigravity o su servicio local.'],
+      fr: ['Paramètres Prism', 'Fermer', 'Nécessite Antigravity ou son service local.'],
+      de: ['Prism-Einstellungen', 'Schließen', 'Benötigt Antigravity oder seinen lokalen Dienst.'],
+      tr: ['Prism Ayarları', 'Kapat', 'Antigravity veya yerel hizmeti gerekir.'],
+      en: ['Prism Settings', 'Close', 'Requires Antigravity or its local service.'],
+    };
+    const translate = () => labels[getLang()] || labels.en;
+    const formatSettingsSummary = (_, ui) => [
+      { host: ui.optHost, warm: ui.optWarm, obsidian: ui.optObsidian }[get('palette')],
+      get('lightPreset') === 'alabaster' ? ui.optLightAlabaster : ui.optLightCrystal,
+      { off: ui.optMotionOff, subtle: ui.optMotionSubtle, standard: ui.optMotionStandard, ultra: ui.optMotionUltra }[get('motionLevel')],
+    ].filter(Boolean).join(' · ');
+    const localize = () => {
+      const [label, closeLabel] = translate();
+      if (button.title !== label) {
+        title.textContent = label;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+      }
+      close.setAttribute('aria-label', closeLabel);
+    };
+    function applyBatch(patch) {
+      reload();
+      config = { ...defaults, ...validated({ ...stored }), ...validated({ ...patch }) };
+      stored = Object.fromEntries([...supported].map(name => [name, get(name)]));
+      try { localStorage.setItem(key, JSON.stringify(stored)); }
+      catch {
+        if (dialog.open) render();
+        return false;
+      }
+      onChange();
+      render();
+      return true;
+    }
+    let movingPill;
+    function glide(group, previous, next, before, after) {
+      const last = movingPill?.parentElement === group ? movingPill.getBoundingClientRect() : before;
+      movingPill?.remove();
+      const tier = get('motionLevel');
+      const engine = root.__agMotionEngine;
+      if (!engine || reducedMotion.matches || !['standard', 'ultra'].includes(tier) || !last?.width || !after?.width) return;
+      const groupRect = group.getBoundingClientRect();
+      const pill = document.createElement('span');
+      pill.className = 'ag-cs-pill-glide';
+      pill.setAttribute('aria-hidden', 'true');
+      Object.assign(pill.style, {
+        left: (after.left - groupRect.left - group.clientLeft) + 'px',
+        top: (after.top - groupRect.top - group.clientTop) + 'px',
+        width: after.width + 'px', height: after.height + 'px',
+      });
+      group.append(pill);
+      movingPill = pill;
+      void engine.glideIndicator(pill, last, after, { durationMs: 220, motionTier: tier }).finished.then(() => {
+        pill.remove();
+        if (movingPill === pill) movingPill = null;
+      });
+    }
+    function arrangeSettings() {
+      if (mountPoint.querySelector('.ag-cs-settings-scroll-body')) return;
+      const groups = mountPoint.querySelector('.ag-cs-settings-groups');
+      const footer = mountPoint.querySelector('[data-ag-cs-cfg-footer]');
+      const tablist = mountPoint.querySelector('[role="tablist"]');
+      if (!groups || !footer || !tablist) return;
+      const body = document.createElement('div');
+      body.className = 'ag-cs-settings-scroll-body';
+      body.tabIndex = 0;
+      groups.before(body);
+      body.append(groups, footer);
+      const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+      function syncTabStops() {
+        for (const tab of tabs) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+      }
+      syncTabStops();
+      tablist.addEventListener('click', event => {
+        if (!event.target.closest('[role="tab"]')) return;
+        queueMicrotask(() => {
+          syncTabStops();
+          body.scrollTop = 0;
+        });
+      }, true);
+      tablist.addEventListener('keydown', event => {
+        const current = tabs.indexOf(event.target);
+        if (current < 0) return;
+        const last = tabs.length - 1;
+        const next = {
+          ArrowLeft: (current + last) % tabs.length,
+          ArrowRight: (current + 1) % tabs.length,
+          Home: 0,
+          End: last,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        tabs[next].click();
+        tabs[next].focus();
+      });
+    }
+    function render() {
+      localize();
+      if (!dialog.open) return;
+      const lang = getLang();
+      const status = formatSettingsSummary(lang, uiText(lang));
+      if (summary.textContent !== status) summary.textContent = status;
+      const focused = document.activeElement;
+      const before = focused?.dataset?.agCsKey === 'language' ? focused.dataset.agCsVal : null;
+      panel.mountOrSyncSettingsSection({
+        mountPoint, includeSetting, lazyFold: false, version,
+        getLang, uiText, i18nCore: i18n, isZh: lang => lang.startsWith('zh'),
+        getConfig: () => config,
+        resolveSettingRowActiveValue: (name, lang) => name === 'language' ? lang : get(name),
+        isSettingButtonMatch: (_key, json, value) => JSON.stringify(value) === json,
+        formatSettingsSummary,
+        getThoughtTranslateMode: () => 'off',
+        saveSetting: (name, value) => applyBatch({ [name]: value }),
+        saveSettingsBatch: applyBatch,
+        handledGroupClicks: new WeakSet(),
+        runSettingsGroupGlide: glide,
+        runGuardedMut: fn => fn(),
+      });
+      arrangeSettings();
+      for (const row of mountPoint.querySelectorAll('[data-ag-cs-row]')) {
+        if (includeSetting(row.dataset.agCsRow)) continue;
+        row.setAttribute('data-prism-codex-unsupported', '');
+        row.setAttribute('title', translate()[2]);
+        for (const control of row.querySelectorAll('button, input, select, textarea')) control.disabled = true;
+      }
+      for (const control of mountPoint.querySelectorAll('[data-ag-cs-group="about"] :is(button, select)')) {
+        control.disabled = true;
+        control.title = translate()[2];
+      }
+      if (before && !focused.isConnected) {
+        [...mountPoint.querySelectorAll('[data-ag-cs-key="language"]')]
+          .find(option => option.dataset.agCsVal === before)?.focus();
+      }
+    }
+    function syncSettingsEntry(sidebar) {
+      if (!sidebar) return;
+      const candidate = sidebar.querySelector(navigationRail);
+      const rail = candidate?.checkVisibility({ visibilityProperty: true }) ? candidate : null;
+      // A localized title and a native usage-ring track both exist on the app rail.
+      const quota = rail?.querySelector(usageTrack)?.closest('button[aria-haspopup="menu"]') ??
+        [...rail?.querySelectorAll('button[aria-haspopup="menu"][aria-label]') || []]
+          .find(control => usageLabels.includes(control.getAttribute('aria-label')));
+      const parent = quota?.parentElement || rail || sidebar;
+      const focused = document.activeElement === button;
+      if (button.parentElement !== parent || (quota && button.nextElementSibling !== quota)) {
+        for (const clone of sidebar.querySelectorAll(settingsTrigger)) if (clone !== button) clone.remove();
+        parent.insertBefore(button, quota || null);
+        if (focused && !button.disabled) button.focus({ preventScroll: true });
+      }
+      button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail));
+    }
+    function sync() {
+      const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
+      syncSettingsEntry(sidebar);
+      if (sidebar && !dialog.isConnected) document.body?.append(dialog);
+      syncNavigation(sidebar);
+      const warning = isWarning();
+      if (warning !== button.disabled) {
+        button.disabled = warning;
+        refreshCaret();
+      }
+      if (warning && dialog.open) dialog.close();
+    }
+    button.addEventListener('click', () => {
+      if (dialog.open || isWarning()) return;
+      onOpen();
+      if (!dialog.isConnected) document.body.append(dialog);
+      dialog.showModal();
+      render();
+    });
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => {
+      movingPill?.remove();
+      movingPill = null;
+      mountPoint.querySelector('#ag-cs-settings-sec')?.__agMascotStageApi?.close?.();
+      if (!button.disabled) button.focus({ preventScroll: true });
+    });
+    const storage = event => {
+      if (![key, legacyKey, null].includes(event.key)) return;
+      reload();
+      config = { ...defaults, ...validated({ ...stored }) };
+      onChange();
+      render();
+    };
+    root.addEventListener('storage', storage);
+    const settingsThemeObserver = new MutationObserver(() => {
+      if (dialog.open) render();
+    });
+    settingsThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ag-cs-theme'] });
+    localize();
+    return {
+      get, getLang, sync, render,
+      applyPresentation() {
+        syncNavigation(button.closest('[data-app-shell-page-sidebar]'));
+        refreshCaret();
+        const html = document.documentElement;
+        html.dataset.prismCodexLogoInk = get('logoInk');
+        if (get('placeholderStyle') === 'studio' && get('composerRestyle')) {
+          html.style.setProperty('--prism-studio-placeholder', JSON.stringify(uiText(getLang()).studioPlaceholder));
+        } else html.style.removeProperty('--prism-studio-placeholder');
+        const fonts = root.__agPrismFontCustomizer;
+        const style = document.getElementById('prism-codex-custom-fonts') || document.createElement('style');
+        const css = fonts.buildCustomFontsCss(config)
+          .replaceAll('html[data-ag-cs-style]', 'html[data-prism-codex]')
+          .replaceAll('[data-testid="planner-response-text"]', '[data-turn-response]')
+          .replaceAll('[data-testid="user-message"]', '[data-user-message-bubble]')
+          .replaceAll('[data-testid="agent-input-box"]', '[data-composer-body]');
+        if (!css) { style.remove(); return; }
+        style.id = 'prism-codex-custom-fonts';
+        if (style.textContent !== css) style.textContent = css;
+        if (!style.isConnected) document.head.append(style);
+      },
+      remove() {
+        root.removeEventListener('storage', storage);
+        settingsThemeObserver.disconnect();
+        listeners.abort();
+        observeEditor(null);
+        caret.teardown();
+        delete document.documentElement.dataset.prismCodexLogoInk;
+        document.documentElement.style.removeProperty('--prism-studio-placeholder');
+        mountPoint.querySelector('#ag-cs-settings-sec')?.__agMascotStageApi?.dispose?.();
+        dialog.remove();
+        button.remove();
+        more.remove();
+        rail?.removeAttribute('data-prism-codex-nav-collapsed');
+        for (const id of ['ag-prism-settings-v101-css', 'ag-prism-settings-ext-beta4-css', 'prism-codex-custom-fonts']) document.getElementById(id)?.remove();
+      },
+    };
+  }
+  function inspectLayout({ state, threadSelector, telemetry, contextButton, nativeContextIndicator }) {
+    const surface = state?.surface.getBoundingClientRect();
+    if (!surface) return null;
+    const footerPaint = [];
+    for (const element of document.querySelectorAll('div, section, footer, main, form')) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width < surface.width / 2 || !rect.height || rect.bottom < surface.bottom - 90 ||
+          rect.top > surface.bottom || rect.right <= surface.left || rect.left >= surface.right) continue;
+      for (const pseudo of [null, '::before', '::after']) {
+        const css = getComputedStyle(element, pseudo);
+        if (css.visibility !== 'visible' || css.display === 'none' || css.opacity === '0' ||
+            (pseudo && css.content === 'none') ||
+            (css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.backgroundImage === 'none')) continue;
+        footerPaint.push({
+          className: element.className.slice(0, 260), pseudo,
+          top: Math.round(rect.top), bottom: Math.round(rect.bottom),
+          background: css.backgroundColor, image: css.backgroundImage,
+          position: css.position, inset: css.inset, height: css.height, z: css.zIndex,
+        });
+      }
+      if (footerPaint.length >= 24) break;
+    }
+    const selected = document.querySelector(threadSelector);
+    const shadow = telemetry?.getPrimaryBar()?.shadowRoot;
+    const context = shadow?.querySelector(contextButton);
+    const ring = shadow?.getElementById('context-ring');
+    return {
+      footerPaint,
+      surfaceBottom: Math.round(surface.bottom),
+      viewportBottom: innerHeight,
+      sidebarIndicator: selected ? getComputedStyle(selected, '::after').content : null,
+      contextControl: context ? {
+        width: Math.round(context.getBoundingClientRect().width),
+        ring: Boolean(ring?.getClientRects().length),
+        nativeVisible: [...(state.trailing?.querySelectorAll(nativeContextIndicator) || [])].some(node => node.getClientRects().length > 0),
+        expanded: context.getAttribute('aria-expanded') === 'true',
+      } : null,
+      effort: state.model?.getAttribute('data-selected-reasoning-effort') ?? null,
+      chipHits: [...(shadow?.querySelectorAll('button[data-card]') || [])].map(chip => {
+        const rect = chip.getBoundingClientRect();
+        const hit = chip.getRootNode().elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return [chip.dataset.card, rect.width > 0 && chip.contains(hit)];
+      }),
+    };
+  }
+  root.__codexPrismSettings = { applyAppearance, clearAppearance, create, inspectLayout };
+})();

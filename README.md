@@ -1,3 +1,48 @@
+# Prism for Codex
+
+为 macOS 上的 Codex 桌面应用移植 Obsidian Prism 的主题和界面动效。Prism for Codex 是独立的开源移植项目。
+
+**简体中文** · [English](README.en.md) · [构建与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
+
+![Prism 在 Codex 对话框上方显示统计卡、上下文水位瓶和像素宠物](assets/codex/statistics-preview.png)
+
+*预览使用测试数据。*
+
+## 功能
+
+- 首页 Studio、字符波纹、对话页极光、输入框动态边缘和像素宠物。
+- 模型左侧显示缓存与上下文圆环。两个入口共用一张统计卡，显示上下文水位、模型、可用的配额和速度信息。宿主未提供的数据用破折号表示。
+- 适配原生模型菜单、推理强度、会话运行指示和差异预览。原生模型选择、发送及权限提示仍由 Codex 处理。
+- 额度图标上方的棱镜按钮打开 Prism 设置，支持深浅配色、光效预设、主题光标等。本机保存设置。
+
+## macOS 安装
+
+需要 macOS 13 或更新版本、已安装的 Codex 桌面应用、Node.js 22 或更新版本，以及 Xcode Command Line Tools。构建产物为 Apple Silicon 和 Intel 通用 DMG，本地构建使用临时签名。
+
+```sh
+git clone https://github.com/huan646943/prism-for-codex.git
+cd prism-for-codex
+node scripts/build-codex-macos.mjs
+open dist/codex-macos/Prism-for-Codex-macOS-universal.dmg
+```
+
+1. 将 DMG 里的 **Prism for Codex** 拖到「应用程序」。
+2. 保存正在编辑的内容并退出 Codex。打开 **Prism for Codex**，选择 **Enable and launch**。
+3. 以后从 **Prism for Codex** 启动 Codex 即可使用主题。要停用，打开同一个安装器并选择 **Uninstall**。
+
+## 本地运行方式
+
+Prism 使用当前 macOS 用户的 LaunchAgent 和每次启动时分配的本机回环 CDP 端口来加载界面资源。安装器使用现有 Codex 资料目录，保留宿主应用签名、会话与账户。用量统计从本机 Codex 会话日志中的用量事件读取。Prism 不上传会话或用量数据。Codex 更新后，界面锚点可能需要适配。
+
+## 上游和许可证
+
+基于 RMvdesi 及其贡献者的 **Obsidian Prism v1.0.9-beta.2**，上游提交为 `bf64fdc`。此分支自 2026-12-01 起为 Codex 增加宿主适配、macOS 安装器与回归测试，复用上游的设置界面、动效、宠物与用量面板。项目与 OpenAI、Google 或上游维护者没有官方关系。 [上游项目与原版安装说明](https://github.com/RMvdesi/obsidian-prism/tree/v1.0.9-beta.2)
+
+本移植以 **GPL-3.0-only** 发布。DMG 随附对应的源代码、构建脚本和许可文件。 [完整许可证](LICENSE) · [上游及移植署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.md)
+
+<details>
+<summary>上游 Obsidian Prism 的原版文档（适用于 Antigravity）</summary>
+
 <div align="center">
 
 <img src="assets/logo.svg" width="96" height="96" alt="Obsidian Prism Logo" />
@@ -293,3 +338,5 @@ Heartfelt thanks to every community contributor whose Pull Requests, security ha
 - **Code Signing Policy**: Full signing scope, reproducible public-CI two-step signing order, and approval governance are documented in [**`docs/CODE_SIGNING_POLICY.md`**](./docs/CODE_SIGNING_POLICY.md). Free open-source code signing for official Windows release binaries (`obsidian-prism-watcher.exe` and `obsidian-prism-installer.exe`) is planned to be provided by [SignPath.io](https://signpath.io/) with a certificate issued by the [SignPath Foundation](https://signpath.org/), **taking effect once the public CI signing pipeline is enabled on official public release tags** (unsigned builds continue to trigger standard OS first-run prompts until enabled).
 - **License, Project Members & Security Policy**: Obsidian Prism is publicly auditable open-source software with zero runtime npm dependencies under **[`GPL-3.0-only`](./LICENSE)** (with [`NOTICE`](./NOTICE)). Project maintainers and contributors are listed in [`docs/CONTRIBUTORS.md`](./docs/CONTRIBUTORS.md), and vulnerability disclosure & artifact revocation procedures are documented in [`.github/SECURITY.md`](./.github/SECURITY.md).
 - **Verifying Releases**: Every GitHub Release publishes a CI-generated `SHA256SUMS.txt` checksum file. Users can verify SHA-256 digests anytime before running any binary, and verify Authenticode signatures via PowerShell `Get-AuthenticodeSignature` once SignPath signing is enabled.
+
+</details>

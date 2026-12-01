@@ -1,4 +1,5 @@
 // Beta.4 设置面板独立扩展模块（Issue #98 自定义正文/代码字体 + Issue #101 忽略系统减弱动效）
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 // 严格遵循 0 HTML-sink 写入规范，按需挂载于 Ch9 设置面板，不挤占老文件棘轮
 (function (root, factory) {
   const api = factory(root);
@@ -265,13 +266,14 @@
     if (typeof applyFn === 'function') applyFn(val, doc, win);
   }
 
-  function applyTelQuota(win, doc, val) {
+  function applyTelQuota(ctx, doc, val) {
+    const win = ctx.win;
     if (doc && doc.documentElement) sa(doc.documentElement, 'data-ag-cs-telemetry-quota', val);
     const tel = (win && win.__agPrismTelemetry) || G.__agPrismTelemetry;
     if (tel && typeof tel.sync === 'function') {
       let curCfg = {};
       try { curCfg = (win || G).__agPrism?.getState?.()?.cfg || {}; } catch {}
-      try { tel.sync(Object.assign({}, curCfg, { telemetryQuotaMode: val })); } catch {}
+      try { tel.sync(Object.assign({}, curCfg, { telemetryModule: readLiveCfg(ctx, 'telemetryModule', 'auto'), telemetryQuotaMode: val })); } catch {}
     }
   }
 
@@ -477,7 +479,7 @@
       sa(btn, 'data-ag-cs-ext-qmode', val);
       btn.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
-        applyTelQuota(ctx.win, doc, val);
+        applyTelQuota(ctx, doc, val);
         if (typeof ctx.saveSetting === 'function') ctx.saveSetting('telemetryQuotaMode', val);
         if (typeof row.__extResync === 'function') row.__extResync();
       });
@@ -694,7 +696,7 @@
       if (prevVals.chatFont !== chatFont || prevVals.chatFontCustom !== chatFontCustom || prevVals.codeFont !== codeFont || prevVals.codeFontCustom !== codeFontCustom) {
         applyLiveFontPreview(win, doc, { chatFont, chatFontCustom, codeFont, codeFontCustom });
       }
-      if (prevVals.telQuotaMode !== telQuotaMode) applyTelQuota(win, doc, telQuotaMode);
+      if (prevVals.telQuotaMode !== telQuotaMode) applyTelQuota(ctx, doc, telQuotaMode);
     }
 
     rootEl.__extBeta4Sig = extSig;

@@ -1,3 +1,4 @@
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -683,7 +684,12 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     env.win.__agPrismMetricsResolve?.(req.id, s);
   };
 
-  const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
+  let contextOpens = 0;
+  const ctrl = inlineMod.createTelemetryController({
+    window: env.win,
+    document: env.doc,
+    onContextCardOpen: () => { contextOpens++; },
+  });
   try {
     ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
     await ctrl.refresh();
@@ -758,14 +764,22 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     wChip.dispatchEvent({ type: 'pointerleave' });
     await new Promise((r) => setTimeout(r, 170));
     assert.equal(xCard.hidden, true, 'quick hover <180ms must not open detail card');
+    assert.equal(contextOpens, 0);
 
     // Hover >= 180ms opens detail card in preview mode
     wChip.dispatchEvent({ type: 'pointerenter' });
     await new Promise((r) => setTimeout(r, 220));
     assert.equal(xCard.hidden, false, 'hover >=180ms must open detail card');
+    assert.equal(contextOpens, 1);
 
-    // Moving pointer from chip into #context-card cancels close timer and keeps card open
-    wChip.dispatchEvent({ type: 'pointerleave' });
+    // The separator between chips is part of the hover area.
+    const chipRow = sr.querySelector('.bar');
+    wChip.dispatchEvent({ type: 'pointerleave', relatedTarget: chipRow });
+    await new Promise((r) => setTimeout(r, 270));
+    assert.equal(xCard.hidden, false, 'the gap between chips must keep the hover card open');
+
+    // Moving pointer from chip row into #context-card cancels close timer.
+    chipRow.dispatchEvent({ type: 'pointerleave' });
     await new Promise((r) => setTimeout(r, 60));
     xCard.dispatchEvent({ type: 'pointerenter' });
     await new Promise((r) => setTimeout(r, 240));
@@ -782,12 +796,18 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     assert.equal(xCard.hidden, false);
     cChip.dispatchEvent({ type: 'click' });
     assert.equal(xCard.hidden, false, 'clicking chip while hover-previewing must pin card open instead of closing');
+    assert.equal(contextOpens, 2, 'pinning an open preview must not replay the mascot reaction');
     cChip.dispatchEvent({ type: 'pointerleave' });
     await new Promise((r) => setTimeout(r, 270));
     assert.equal(xCard.hidden, false, 'pinned card must stay open after pointerleave');
 
-    // Clicking pinned chip again closes it cleanly
-    cChip.dispatchEvent({ type: 'click' });
+    // Other chips sharing this card move the active state without closing it.
+    wChip.dispatchEvent({ type: 'click' });
+    assert.equal(xCard.hidden, false);
+    assert.equal(cChip.getAttribute('aria-expanded'), 'false');
+    assert.equal(wChip.getAttribute('aria-expanded'), 'true');
+    assert.equal(contextOpens, 2);
+    wChip.dispatchEvent({ type: 'click' });
     assert.equal(xCard.hidden, true, 'second click on pinned chip closes card');
 
     // 4) Settings panel telemetryQuotaMode switch updates html attr, persists & live-syncs bar to both mode
@@ -829,6 +849,53 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     assert.equal(xCard.hidden, true, 'destroy() must cancel pending hover timers cleanly');
   } finally {
     ctrl.destroy();
+  }
+});
+
+test('host popovers suspend pending previews and speed hover matches the pinned card', async () => {
+  const env = createSwitchMockEnv({ initialCid: CID_A });
+  let nativeOpen = false;
+  let stopped = false;
+  const options = {
+    window: env.win,
+    document: env.doc,
+    matchPreviewToClick: true,
+    bubbleChipClicks: true,
+    canPreviewCard: () => !nativeOpen,
+  };
+  const controller = inlineMod.createTelemetryController(options);
+  try {
+    controller.sync({ telemetryModule: 'on' });
+    const shadow = controller.getPrimaryBar().shadowRoot;
+    const speed = shadow.querySelector('[data-card="speed"]');
+    const speedCard = shadow.getElementById('speed-card');
+    const contextCard = shadow.getElementById('context-card');
+    speed.dispatchEvent({ type: 'pointerenter' });
+    nativeOpen = true;
+    await new Promise(resolve => setTimeout(resolve, 220));
+    assert.ok(speedCard.hidden && contextCard.hidden);
+
+    nativeOpen = false;
+    speed.dispatchEvent({ type: 'pointerenter' });
+    await new Promise(resolve => setTimeout(resolve, 220));
+    assert.equal(speedCard.hidden, false);
+    assert.equal(contextCard.hidden, true);
+    speed.dispatchEvent({ type: 'click', stopPropagation() { stopped = true; } });
+    controller.dismissCards(true);
+    assert.equal(speedCard.hidden, false, 'native hover leaves a clicked card pinned');
+    assert.equal(stopped, false, 'the host can still handle outside clicks');
+    controller.dismissCards();
+    assert.equal(speedCard.hidden, true);
+
+    options.speedCard = false;
+    speed.dispatchEvent({ type: 'pointerenter' });
+    await new Promise(resolve => setTimeout(resolve, 220));
+    assert.equal(contextCard.hidden, false);
+    speed.dispatchEvent({ type: 'click' });
+    assert.equal(contextCard.hidden, false, 'hosts without timing metrics can pin the populated overview');
+    assert.equal(speedCard.hidden, true);
+  } finally {
+    controller.destroy();
   }
 });
 

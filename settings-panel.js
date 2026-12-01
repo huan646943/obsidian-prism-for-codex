@@ -1,4 +1,5 @@
 // Settings Control Center
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
@@ -1832,13 +1833,13 @@
     const lang = getLang();
     const ui = uiText(lang);
     const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild', 'Görünüm'];
-    let panel = null;
+    let panel = ctx.mountPoint || null;
     const h2List = Array.from(doc.querySelectorAll('[role="dialog"] h2') || []);
     const anchorEl =
       h2List.find((h2) => h2.getAttribute?.('data-prism-anchor') === 'appearance') ||
       doc.querySelector?.('[role="dialog"] [data-prism-anchor="appearance"]') ||
       null;
-    if (anchorEl) {
+    if (!panel && anchorEl) {
       panel = anchorEl.closest('div.p-6') || anchorEl.parentElement?.parentElement;
     }
     if (!panel) {
@@ -2200,7 +2201,10 @@
       const ensureSettingsStyle = (forceInject) => {
         if (!doc.head) return;
         try {
-          const cssText = hasMainCss ? SETTINGS_CH9_CSS : `${SETTINGS_FALLBACK_CSS}\n${SETTINGS_CH9_CSS}`;
+          const settingsCss = ctx.mountPoint
+            ? SETTINGS_CH9_CSS.replaceAll('html[data-ag-cs-style]', 'html[data-prism-codex]')
+            : SETTINGS_CH9_CSS;
+          const cssText = hasMainCss ? settingsCss : `${SETTINGS_FALLBACK_CSS}\n${settingsCss}`;
           let stEl = doc.getElementById?.(SETTINGS_STYLE_ID);
           if (!stEl) {
             if (!forceInject && hasMainCss) return;
@@ -2230,13 +2234,13 @@
       const sections = Array.from(qa(panel, 'div.space-y-2')).filter(
         (s) => !s.id.startsWith('ag-cs-') && !(s.parentElement && s.parentElement.closest('div.space-y-2'))
       );
-      const anchor = sections[sections.length - 1];
-      if (!anchor || !anchor.parentElement) return;
+      const mountPoint = ctx.mountPoint || sections[sections.length - 1]?.parentElement;
+      if (!mountPoint) return;
 
       const BTN = 'ag-cs-seg-btn data-[pressed]:bg-secondary data-[pressed]:text-foreground';
       const CARD_CLS = 'ag-cs-settings-card divide-y';
 
-      const initOpen = ['1', 'true'].includes(readStore(STORAGE_SETTINGS_OPEN_KEY));
+      const initOpen = Boolean(ctx.mountPoint) || ['1', 'true'].includes(readStore(STORAGE_SETTINGS_OPEN_KEY));
       const savedTab = readStore(STORAGE_SETTINGS_SUBTAB_KEY);
       let activeSubTab = ['appearance', 'interaction', 'thought', 'modules', 'beta', 'about', 'all'].includes(savedTab) ? savedTab : 'appearance';
 
@@ -3312,7 +3316,12 @@
             const rawThought = await Promise.resolve(
               win?.__agPrismThought?.getConfig ? win.__agPrismThought.getConfig() : win?.__agPrismThoughtBridge?.call?.({ action: 'get-config' })
             ).catch(() => null);
-            const jsonStr = JSON.stringify(buildSanitizedConfigExport(cur, rawThought || null, version), null, 2);
+            const payload = buildSanitizedConfigExport(cur, rawThought || null, version);
+            if (ctx.includeSetting) {
+              payload.settings = Object.fromEntries(O.entries(payload.settings).filter(([key]) => ctx.includeSetting(key)));
+              delete payload.thought;
+            }
+            const jsonStr = JSON.stringify(payload, null, 2);
             try {
               if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && isFn(URL.createObjectURL)) {
                 const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
@@ -3333,6 +3342,14 @@
             if (!res.ok) {
               setCfgStatus(uNow.cfgImportErr || 'Invalid JSON', 'err');
               return false;
+            }
+            if (ctx.includeSetting) {
+              res.settings = Object.fromEntries(O.entries(res.settings).filter(([key]) => ctx.includeSetting(key)));
+              if (!O.keys(res.settings).length) {
+                setCfgStatus(uNow.cfgImportErr || 'Invalid JSON', 'err');
+                return false;
+              }
+              res.thought = null;
             }
             pendingCfgToast = { key: 'cfgImportOk', fallback: 'OK', tone: 'ok', exp: Date.now() + 2500 };
             if (O.keys(res.settings).length > 0) {
@@ -3456,7 +3473,7 @@
         if (nextOpen && probeRepoRef) probeRepoRef();
       });
 
-      ap(anchor.parentElement, sec);
+      ap(mountPoint, sec);
       if (initOpen || ctx.lazyFold === false || !hasMainCss) {
         ensureFoldBodyBuilt();
         if (probeRepoRef) probeRepoRef();

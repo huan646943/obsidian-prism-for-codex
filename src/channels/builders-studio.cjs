@@ -1,4 +1,5 @@
 // 视觉与工作台独立通道构建器：通道 7（背景壁纸）、通道 8（元素周期表 3D 模型选择器）、通道 12（Studio 首页仪表盘）
+// Modified for Prism for Codex by huan646943 on 2026-12-01.
 'use strict';
 
 const fs = require('fs');
@@ -606,8 +607,11 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           );
         }
         if (hasStorage) parts.push(stripNodeCjs(fs.readFileSync(storagePath, 'utf8')));
+        // Antigravity never receives the host-specific Codex rollup adapter.
+        const studioSource = fs.readFileSync(studioPath, 'utf8')
+          .replace(/\/\* codex-only \*\/[\s\S]*?\/\* end-codex-only \*\//g, '');
         parts.push(
-          stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8'))).replace(
+          stripNodeCjs(minifyEmbeddedCssTemplate(studioSource)).replace(
             "const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);",
             'const getStoreApi = () => G.__agPrismHomeStorage || null;'
           )
