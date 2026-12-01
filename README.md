@@ -1,23 +1,58 @@
+<div align="center">
+
 # Prism for Codex
 
-为 macOS 上的 Codex 桌面应用移植 Obsidian Prism 的主题和界面动效。Prism for Codex 是独立的开源移植项目。
+**为 macOS 上的 Codex 桌面应用带来 Obsidian Prism 的主题、动效和用量可视化。**
 
-**简体中文** · [English](README.en.md) · [构建与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
+macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
-![Prism 在 Codex 对话框上方显示统计卡、上下文水位瓶和像素宠物](assets/codex/statistics-preview.png)
+[English](README.en.md) · [版本标签](https://github.com/huan646943/prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
-*预览使用测试数据。*
+</div>
 
-## 功能
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/codex/hero-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="assets/codex/hero-light.webp">
+  <img src="assets/codex/hero-dark.webp" width="100%" alt="Prism for Codex 的对话界面，包含上下文水位瓶、底部极光和像素宠物">
+</picture>
 
-- 首页 Studio、字符波纹、对话页极光、输入框动态边缘和像素宠物。
-- 模型左侧显示缓存与上下文圆环。两个入口共用一张统计卡，显示上下文水位、模型、可用的配额和速度信息。宿主未提供的数据用破折号表示。
-- 适配原生模型菜单、推理强度、会话运行指示和差异预览。原生模型选择、发送及权限提示仍由 Codex 处理。
-- 额度图标上方的棱镜按钮打开 Prism 设置，支持深浅配色、光效预设、主题光标等。本机保存设置。
+<sub>截图由打包的 Prism 界面在浏览器测试环境中渲染，对话和统计使用示例数据。</sub>
+
+## 功能预览
+
+### 首页 Studio
+
+在首页查看本机会话、常用模型、近期活跃度和可用配额。新建对话前即可看到字符波纹和像素宠物。
+
+![Studio 首页的用量卡片和活跃热力图，输入框上方有像素宠物](assets/codex/home-studio.webp)
+
+### 深浅主题与输入框
+
+对话页支持深浅主题、底部极光、随鼠标变化的输入框边缘和主题光标。像素宠物会随输入框与统计卡状态变化。在 Retina 屏上保持相同的显示尺寸。
+
+| 深色对话 | 浅色对话 |
+| --- | --- |
+| ![深色对话页与底部极光](assets/codex/conversation-dark.webp) | ![浅色对话页与输入框](assets/codex/conversation-light.webp) |
+
+### 用量统计与推理强度
+
+模型左边保留缓存百分比与上下文圆环，点击任一入口可查看同一张统计卡。卡内显示水位、模型、5 小时及每周配额、缓存和可用的速度数据。宿主未提供的数值显示为破折号。推理强度滑块的动画随选中档位变化。
+
+| 上下文统计 | 推理档位 |
+| --- | --- |
+| ![带实体水位瓶的上下文统计卡](assets/codex/statistics-preview.png) | ![推理强度为 High 的星点动画滑块](assets/codex/reasoning.webp) |
+
+### Prism 设置
+
+点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
+
+| 深色设置 | 浅色设置 |
+| --- | --- |
+| [![深色 Prism 设置弹窗](assets/codex/settings-dark.webp)](assets/codex/settings-dark.webp) | [![浅色 Prism 设置弹窗](assets/codex/settings-light.webp)](assets/codex/settings-light.webp) |
 
 ## macOS 安装
 
-需要 macOS 13 或更新版本、已安装的 Codex 桌面应用、Node.js 22 或更新版本，以及 Xcode Command Line Tools。构建产物为 Apple Silicon 和 Intel 通用 DMG，本地构建使用临时签名。
+需要 macOS 13 或更新版本、已安装的 Codex 桌面应用、Node.js 22 或更新版本，以及 Xcode Command Line Tools。本地构建生成 Apple Silicon 和 Intel 通用 DMG，使用临时签名。
 
 ```sh
 git clone https://github.com/huan646943/prism-for-codex.git
@@ -27,18 +62,20 @@ open dist/codex-macos/Prism-for-Codex-macOS-universal.dmg
 ```
 
 1. 将 DMG 里的 **Prism for Codex** 拖到「应用程序」。
-2. 保存正在编辑的内容并退出 Codex。打开 **Prism for Codex**，选择 **Enable and launch**。
-3. 以后从 **Prism for Codex** 启动 Codex 即可使用主题。要停用，打开同一个安装器并选择 **Uninstall**。
+2. 保存草稿并退出正在运行的 Codex。打开 **Prism for Codex**，选择 **Enable and launch**。
+3. 以后从 **Prism for Codex** 启动 Codex。需要停用时，在同一个启动器中选择 **Uninstall**。
 
-## 本地运行方式
+## 本地运行与版本
 
-Prism 使用当前 macOS 用户的 LaunchAgent 和每次启动时分配的本机回环 CDP 端口来加载界面资源。安装器使用现有 Codex 资料目录，保留宿主应用签名、会话与账户。用量统计从本机 Codex 会话日志中的用量事件读取。Prism 不上传会话或用量数据。Codex 更新后，界面锚点可能需要适配。
+Prism 通过当前 macOS 用户的 LaunchAgent 和本机回环 CDP 连接加载界面。安装器使用当前 Codex 资料目录，原生模型选择、发送和权限提示仍由 Codex 处理。用量数据来自本机会话日志，渲染桥接无需向外部服务发送这些数据。Codex 更新后，界面锚点可能需要适配。
+
+Codex 版从 **0.1.0** 独立计版本。构建和设置面板读取 [Codex 版本清单](installer/macos/Codex/codex-package.json)，Git 标签使用 `codex-v<版本>`。
 
 ## 上游和许可证
 
-基于 RMvdesi 及其贡献者的 **Obsidian Prism v1.0.9-beta.2**，上游提交为 `bf64fdc`。此分支自 2026-12-01 起为 Codex 增加宿主适配、macOS 安装器与回归测试，复用上游的设置界面、动效、宠物与用量面板。项目与 OpenAI、Google 或上游维护者没有官方关系。 [上游项目与原版安装说明](https://github.com/RMvdesi/obsidian-prism/tree/v1.0.9-beta.2)
+移植源自 RMvdesi 及贡献者的 Obsidian Prism，上游基线为提交 `bf64fdc`。本项目沿用上游的设置、动效、宠物与用量面板，并为 Codex 添加宿主适配、macOS 安装器与回归测试。Prism for Codex 与 OpenAI、Google 或上游维护者没有官方关系。 [Obsidian Prism 上游仓库](https://github.com/RMvdesi/obsidian-prism)
 
-本移植以 **GPL-3.0-only** 发布。DMG 随附对应的源代码、构建脚本和许可文件。 [完整许可证](LICENSE) · [上游及移植署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.md)
+本移植以 **GPL-3.0-only** 发布。DMG 随附对应的源代码、构建脚本和许可文件。 [许可证](LICENSE) · [上游及移植署名](NOTICE) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
 <details>
 <summary>上游 Obsidian Prism 的原版文档（适用于 Antigravity）</summary>

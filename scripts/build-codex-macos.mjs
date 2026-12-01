@@ -18,12 +18,12 @@ const assets = [
   'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js', 'style.css',
   'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
   'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
-  'src/compat/codex-settings.cjs',
+  'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json',
   'dual-mascot-rig.js', 'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
 ];
 const sourceFiles = [...assets, swiftSource, 'scripts/build-codex-macos.mjs', 'docs/codex-macos.md', 'package.json'];
-const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const { version } = JSON.parse(fs.readFileSync(path.join(root, 'installer/macos/Codex/codex-package.json'), 'utf8'));
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 
 if (process.platform !== 'darwin') throw new Error('The Codex installer must be built on macOS.');
@@ -43,6 +43,9 @@ try {
   fs.mkdirSync(macOS, { recursive: true });
   fs.mkdirSync(resources, { recursive: true });
   for (const asset of assets) fs.copyFileSync(path.join(root, asset), path.join(resources, path.basename(asset)));
+  const settingsFile = path.join(resources, 'codex-settings.cjs');
+  const settingsCode = fs.readFileSync(settingsFile, 'utf8');
+  fs.writeFileSync(settingsFile, `globalThis.__codexPrismVersion = ${JSON.stringify(version)};\n${settingsCode}`);
   const upstreamCSS = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
   const studioStart = upstreamCSS.indexOf('.ag-cs-home-panel-seat{');
   const studioEnd = upstreamCSS.indexOf('[data-ag-cs-prism-box="1"]{--ag-px:', studioStart);

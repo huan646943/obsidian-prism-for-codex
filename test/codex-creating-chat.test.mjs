@@ -631,6 +631,21 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(footerStats), { chips:['cache', 'context'], beforeModel:true },
     'only cache and context are visible immediately to the left of the native model');
   assert.equal(await evaluate(hasOnlyRing), true, 'the original circular context indicator is the only meter');
+  const petCanvases = `(() => [...document.querySelectorAll('[data-prism-codex-pets] .ag-v2-mascot-canvas')]
+    .map(canvas => [canvas.getBoundingClientRect().width, canvas.getBoundingClientRect().height, canvas.width, canvas.height]))()`;
+  for (const display of [{width:810, height:590, density:2}, {width:1160, height:673, density:1}]) {
+    await send('Emulation.setDeviceMetricsOverride', { width:display.width, height:display.height,
+      deviceScaleFactor:display.density, mobile:false });
+    const expected = [96, 84, 96 * display.density, 84 * display.density];
+    let canvases;
+    for (let i=0;i<16;i++) {
+      canvases = await evaluate(petCanvases);
+      if (canvases.length === 2 && canvases.every(canvas => canvas[2] === expected[2])) break;
+      await delay(20);
+    }
+    assert.deepEqual(canvases, [expected, expected], 'mascots keep their CSS size as the window changes display density');
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
   const mascotPose = 'window.fixturePetStage.getDebugState().yieldMode';
   const aboveComposerHits = await evaluate(`(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
@@ -925,6 +940,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   assert.equal(await evaluate(`(${dialog})?.open || false`), true, 'keyboard opens Prism settings');
+  if (resources) {
+    const { version } = JSON.parse(asset('installer/macos/Codex/codex-package.json'));
+    assert.equal(await evaluate(`(${dialog}).querySelector('.prism-codex-settings-title-line span').textContent`), 'v' + version);
+  }
   assert.equal(await evaluate(`(${dialog}).contains(document.activeElement)`), true, 'native dialog acquires focus');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-subtab]')].map(tab => tab.dataset.agCsSubtab)`),
     ['appearance', 'interaction', 'thought', 'modules', 'beta', 'about', 'all']);

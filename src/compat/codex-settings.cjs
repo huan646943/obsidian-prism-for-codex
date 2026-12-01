@@ -279,9 +279,9 @@
     dialog.setAttribute('aria-labelledby', 'prism-codex-settings-title');
     const title = document.createElement('h2');
     title.id = 'prism-codex-settings-title';
-    const version = '1.0.9-beta.2';
+    const version = root.__codexPrismVersion || 'dev';
     const versionBadge = document.createElement('span');
-    versionBadge.textContent = 'v' + version;
+    versionBadge.textContent = version === 'dev' ? version : 'v' + version;
     const titleLine = document.createElement('div');
     titleLine.className = 'prism-codex-settings-title-line';
     titleLine.append(title, versionBadge);

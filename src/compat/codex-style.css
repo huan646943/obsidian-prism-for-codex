@@ -327,6 +327,9 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
   pointer-events: auto; cursor: grab; touch-action: none;
 }
 [data-prism-codex-pets] canvas { image-rendering: pixelated; }
+/* Keep the sprite's CSS size independent of its display-density backing buffer. */
+[data-prism-codex-pets] .ag-v2-mascot-canvas { display: block; width: 96px; height: 84px; pointer-events: none; }
+[data-prism-codex-pets] .ag-v2-mini-crab-canvas { width: 40px; height: 32px; }
 [data-prism-codex-pets][data-ag-mascot-peek="1"] {
   clip-path: inset(-48px -24px 8px -24px);
 }
