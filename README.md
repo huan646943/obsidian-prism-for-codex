@@ -16,19 +16,44 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
 在首页查看本机会话、常用模型、近期活跃度和可用配额。新建对话前即可看到字符波纹和像素宠物。
 
+| Obsidian 深空 | 白昼冷晶 |
+| :---: | :---: |
+| [![Obsidian 深空首页，显示使用概览与活跃度热力图](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![白昼冷晶首页，显示使用概览与活跃度热力图](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+
+<details>
+<summary>暖色深色首页</summary>
+
+[![暖色极光与字符波纹下的首页使用概览](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+
+</details>
+
 ### 深浅主题与输入框
 
 对话页支持深浅主题、底部极光、随鼠标变化的输入框边缘和主题光标。像素宠物会随输入框与统计卡状态变化。在 Retina 屏上保持相同的显示尺寸。
+
+| 深色 · 回答中 | 浅色 · 回答中 |
+| :---: | :---: |
+| [![深色对话中的彩色输入框边缘、停止圆环和像素宠物](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![浅色对话中的底部极光、停止圆环和像素宠物](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
 
 ### 用量统计与推理强度
 
 模型左边保留缓存百分比与上下文圆环，点击任一入口可查看同一张统计卡。卡内显示水位、模型、5 小时及每周配额、缓存和可用的速度数据。宿主未提供的数值显示为破折号。推理强度滑块的动画随选中档位变化。
 
+[![展开的用量统计卡，显示上下文水位、当前模型、周配额和缓存](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+
 ### Prism 设置
 
 点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
 
+| 深色设置 | 浅色设置 |
+| :---: | :---: |
+| [![深色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![浅色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+
+### 自定义壁纸
+
 在 **Beta 内容 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM，再点 **应用**。透明度、模糊、护眼罩、对话区蒙版和铺满方式可即时调整。视频静音播放，进入对话或启用系统减少动态效果时暂停，也可设置失焦暂停。壁纸文件保存在当前 Codex 配置目录对应的本机浏览器存储中。
+
+[![应用本地壁纸后，背景位于消息与输入框下方的实际对话界面](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
 
 ## macOS 安装
 
@@ -37,8 +62,6 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 1. 打开 `Prism-for-Codex-macOS-universal.dmg`，双击 **Prism for Codex**。
 2. 点击 **安装并启动**。安装器会复制到应用程序目录、启用后台服务并打开 Codex。如果 Codex 已在运行，请先保存草稿并退出。
 3. 安装后可以弹出 DMG。以后从应用程序里的 **Prism for Codex** 打开，或在同一安装器里选择 **卸载** 来停用 Prism。
-
-![macOS Finder 中打开的 Prism for Codex 安装盘，包含安装器、Applications 快捷方式和对应源码包](assets/codex/native/installer-volume.jpg)
 
 ### 从源码构建
 

@@ -16,19 +16,44 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
 View recent activity, model usage, and available quotas from the home screen.
 
+| Obsidian | Daylight Crystal |
+| :---: | :---: |
+| [![Obsidian home screen with the usage overview and activity heatmap](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![Daylight Crystal home screen with the usage overview and activity heatmap](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+
+<details>
+<summary>Warm dark home screen</summary>
+
+[![Home usage overview over a warm glow and character ripple](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+
+</details>
+
 ### Light and dark conversations
 
 Choose a light or dark palette for the composer, ambient glow, and pixel companions.
+
+| Dark · During a response | Light · During a response |
+| :---: | :---: |
+| [![Dark conversation with a lit composer border, stop ring, and pixel companions](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![Light conversation with ambient glow, the stop ring, and pixel companions](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
 
 ### Usage and model controls
 
 Cache and the circular context indicator sit to the left of the model selector. Both open the same statistics card. The reasoning slider changes its animation with the selected effort level.
 
+[![Open usage card showing the context vial, current model, weekly quota, and cache](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+
 ### Prism Settings
 
 Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
 
+| Dark settings | Light settings |
+| :---: | :---: |
+| [![Dark Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![Light Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+
+### Custom wallpaper
+
 Go to **Beta → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos play muted and pause in conversations or under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
+
+[![Codex conversation with a local wallpaper behind the messages and composer](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
 
 ## Build and install
 
@@ -37,8 +62,6 @@ The universal installer runs on Apple Silicon and Intel with macOS 13 or later a
 1. Open `Prism-for-Codex-macOS-universal.dmg` and double-click **Prism for Codex**.
 2. Choose **Install and launch**. The installer copies itself to Applications, enables its background service, and opens Codex. Save your drafts and quit Codex first if it is already open.
 3. Eject the DMG after installation. Use the installed launcher for future sessions, or choose **Uninstall** there to turn off Prism.
-
-![The Prism for Codex disk image open in macOS Finder, showing the installer, Applications shortcut, and corresponding source archive](assets/codex/native/installer-volume.jpg)
 
 ### Build from source
 
