@@ -71,11 +71,11 @@ In a conversation the wallpaper stays behind the messages and the composer, and 
 
 ## Usage
 
-The context ring beside the composer opens this card. With little context, the level sits at the bottom of the vial. When the window is nearly full, the vial fills to the top and the bar runs out. The 5-hour and weekly quotas and the cache hit rate stay on the same card. Values the host does not provide appear as a dash.
+The context ring beside the composer opens this card. Both shots are Obsidian: the liquid starts blue, and turns yellow when the window is nearly full, with the vial and the bar filled to the top. The 5-hour and weekly quotas and the cache hit rate stay on the same card. Values the host does not provide appear as a dash.
 
 <p align="center">
-  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="Context card with the vial nearly empty" />
-  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="Context card with the vial nearly full" />
+  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="Context card while usage is low, with blue liquid" />
+  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="Context card when nearly full, with yellow liquid" />
 </p>
 
 ## Build and install
