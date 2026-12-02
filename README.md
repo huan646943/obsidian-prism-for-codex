@@ -65,17 +65,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 ## 用量
 
-点开输入框旁的上下文圆环，是同一张统计卡：水位瓶、上下文窗口、5 小时和每周配额、缓存命中。宿主没有给出的数字显示为破折号。
+点开输入框旁的上下文圆环。上下文不多时，水位停在瓶底；快满时，瓶子灌到顶，进度条也拉到头。5 小时和每周配额、缓存命中在同一张卡上。宿主没有给出的数字显示为破折号。
 
 <p align="center">
-  <img src="assets/codex/showcase/context-card.jpg" width="72%" alt="上下文窗口统计卡" />
-</p>
-
-推理强度滑块上的星光跟档位走。档位越低，星越慢；拉到高档，星明显加快。下面两段是同一段时间里的 **中** 和 **极高**。
-
-<p align="center">
-  <img src="assets/codex/showcase/effort-medium.gif" width="48%" alt="推理强度为中时，滑块星光较慢" />
-  <img src="assets/codex/showcase/effort-xhigh.gif" width="48%" alt="推理强度为极高时，滑块星光加快" />
+  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="上下文不多时，水位停在瓶底" />
+  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="上下文快满时，水位瓶和进度条拉到顶" />
 </p>
 
 ## macOS 安装

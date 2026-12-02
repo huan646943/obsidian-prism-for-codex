@@ -65,17 +65,11 @@ In a conversation the wallpaper stays behind the messages and the composer, and 
 
 ## Usage
 
-The context ring beside the composer opens the same statistics card: the vial, context window, 5-hour and weekly quotas, and cache hit rate. Values the host does not provide appear as a dash.
+The context ring beside the composer opens this card. With little context, the level sits at the bottom of the vial. When the window is nearly full, the vial fills to the top and the bar runs out. The 5-hour and weekly quotas and the cache hit rate stay on the same card. Values the host does not provide appear as a dash.
 
 <p align="center">
-  <img src="assets/codex/showcase/context-card.jpg" width="72%" alt="Context window statistics card" />
-</p>
-
-Stars on the reasoning slider follow the selected effort. A lower tier moves them slowly. A higher tier speeds them up. These two clips cover the same stretch of time at **Medium** and **Extra High**.
-
-<p align="center">
-  <img src="assets/codex/showcase/effort-medium.gif" width="48%" alt="Slower stars at medium reasoning effort" />
-  <img src="assets/codex/showcase/effort-xhigh.gif" width="48%" alt="Faster stars at extra-high reasoning effort" />
+  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="Context card with the vial nearly empty" />
+  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="Context card with the vial nearly full" />
 </p>
 
 ## Build and install
