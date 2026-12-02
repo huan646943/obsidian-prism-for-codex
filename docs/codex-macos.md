@@ -30,3 +30,18 @@ The packaged executable supports a one-shot diagnostic for an isolated profile a
 ```
 
 The same executable with `--watch` continuously updates the active conversation. `--remove` removes only this edition's renderer layer. All three modes accept the two optional directory arguments in the order shown above. During testing, verify usage is blank in a fresh chat and restored when returning to a chat that already has token data. See [NOTICE](../NOTICE) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) for attribution.
+
+## Updates
+
+Prism Settings → About shows the current version and can check the public GitHub Releases feed of `huan646943/obsidian-prism-for-codex`. Updates use stable `codex-vX.Y.Z` releases. Automatic updates are off by default. When enabled, Prism checks at startup and approximately once a day. A staged update is applied after Codex exits normally. Prism preserves the Codex app, conversations, wallpapers, and settings.
+
+The native updater requires a manifest signed by the project's pinned Ed25519 key and verifies the DMG size and SHA-256 before mounting. A failed download or verification leaves the current installation usable. The installer keeps a backup until the new watcher is registered and restores it if registration fails. A release with no signed manifest remains available for manual installation from GitHub.
+
+To add an update manifest to a release, build the DMG first, then run:
+
+```sh
+PRISM_CODEX_UPDATE_KEY_PATH=/private/path/to/release-ed25519.pem \
+  node scripts/sign-codex-update.mjs dist/codex-macos
+```
+
+Upload `Prism-for-Codex-update.json` with the exact DMG that was signed and `SHA256SUMS.txt`. Keep the private key outside the repository. Only the public key is distributed. Preserve a secure backup of the private key so installed clients can continue to verify future releases.

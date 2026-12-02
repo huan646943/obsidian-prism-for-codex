@@ -7,7 +7,7 @@ import Foundation
 
 private let bundleName = "Prism for Codex"
 private let service = "org.prism-for-codex.watcher"
-private let hostID = "com.openai.codex"
+let hostID = "com.openai.codex"
 private let localhost = "127.0.0.1"
 private let home = FileManager.default.homeDirectoryForCurrentUser
 private let defaultProfile = home.appendingPathComponent("Library/Application Support/Codex")
@@ -318,9 +318,11 @@ private final class Watcher {
     private let encoder = JSONEncoder()
     private var payload: (source: String, startup: String, mascots: String, revision: String)?
     private var mountedTargets = Set<URL>()
+    private let updates: CodexUpdateController?
 
-    init(profile: URL, codexHome: URL) {
+    init(profile: URL, codexHome: URL, updates: CodexUpdateController? = nil) {
         self.profile = profile
+        self.updates = updates
         usage = SessionUsage(codexHome)
         encoder.outputFormatting = .sortedKeys
         let config = URLSessionConfiguration.ephemeral
@@ -384,6 +386,12 @@ private final class Watcher {
                 ;window.__codexPrism.mountMascots();
                 }
                 """)
+        }
+        if let updates {
+            let commands = try await connection.evaluate("window.__codexPrismUpdate?.takeCommands() ?? []") as? [String] ?? []
+            let status = await updates.accept(Array(commands.prefix(16)))
+            let json = String(decoding: try encoder.encode(status), as: UTF8.self)
+            _ = try await connection.evaluate("window.__codexPrismUpdate?.show(\(json))")
         }
         try await syncUsage(connection)
         return try await connection.evaluate("window.__codexPrism.status(\(inspectLayout))") as? [String: Any]
@@ -543,7 +551,7 @@ private func launchctl(_ arguments: [String]) throws {
     }
 }
 
-private struct Installation {
+struct Installation {
     let label: String
     let profile: URL
     let codexHome: URL
@@ -553,6 +561,12 @@ private struct Installation {
     }
 
     static let standard = Installation(label: service, profile: defaultProfile, codexHome: defaultCodexHome)
+
+    static func owned(profile: URL, codexHome: URL) -> Installation? {
+        if profile.standardizedFileURL.path == defaultProfile.path,
+           codexHome.standardizedFileURL.path == defaultCodexHome.path { return .standard }
+        return isolated(profile: profile, codexHome: codexHome)
+    }
 
     static func isolated(profile: URL, codexHome: URL) -> Installation? {
         let testRoot = profile.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -568,7 +582,7 @@ private struct Installation {
     }
 }
 
-private func install(_ installation: Installation, executable: URL) throws {
+func install(_ installation: Installation, executable: URL) throws {
     let launchAgent = installation.propertyList
     let manager = FileManager.default
     let parent = launchAgent.deletingLastPathComponent()
@@ -650,7 +664,9 @@ private struct CodexPrism {
             let codexHome = arguments.count == 3 ? URL(fileURLWithPath: arguments[2]) : defaultCodexHome
             switch arguments.first {
             case "--watch":
-                let watcher = Watcher(profile: profile, codexHome: codexHome)
+                let installation = Installation.owned(profile: profile, codexHome: codexHome)
+                let updates = installation.flatMap { try? updateController(for: $0) }
+                let watcher = Watcher(profile: profile, codexHome: codexHome, updates: updates)
                 let (wakeups, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
                 let discovery = Task { await watcher.observeNewPages(wake) }
                 let polling = Task {
@@ -669,8 +685,15 @@ private struct CodexPrism {
                     } catch let error as NSError {
                         if error.domain == service { fputs("Prism renderer unavailable.\n", stderr) }
                     }
-                    if refreshExisting { nextRefresh = clock.now.advanced(by: .milliseconds(1200)) }
+                    if refreshExisting {
+                        updates?.tick()
+                        nextRefresh = clock.now.advanced(by: .milliseconds(1200))
+                    }
                 }
+            case "--apply-staged":
+                let installation = Installation.owned(profile: profile, codexHome: codexHome)
+                guard let installation else { throw CodexUpdateManifest.failure("invalid-installation") }
+                try applyStagedUpdate(installation)
             case "--inspect", "--remove":
                 let watcher = Watcher(profile: profile, codexHome: codexHome)
                 let output = try await watcher.sync(remove: arguments.first == "--remove", inspectLayout: true)

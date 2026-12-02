@@ -824,6 +824,32 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return [stage.getBoundingClientRect().bottom, queue?.getBoundingClientRect().top ?? null];
   })()`;
   const settleQueue = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const miniGroupOffset = `(() => {
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    const group = stage.querySelector('.ag-v2-mini-pile');
+    return stage.getBoundingClientRect().bottom - group.getBoundingClientRect().bottom;
+  })()`;
+  await evaluate("fixturePetStage.setState({miniPileEnabled:true,reducedMotion:true})");
+  const miniGround = await evaluate(`(() => {
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    const base = stage.getBoundingClientRect().bottom - 9;
+    return [...stage.querySelectorAll('[data-mini-crab]')].map(canvas => {
+      const box = canvas.getBoundingClientRect();
+      const { width, height } = canvas;
+      const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+      let bottom = pixels.length - 1;
+      for (; bottom >= 0 && pixels[bottom] === 0; bottom -= 4) {}
+      const foot = box.top + (Math.floor(bottom / (width * 4)) + 1) * box.height / height;
+      return { size: [box.width, box.height], ink: bottom >= 0, distance: Math.abs(foot - base) };
+    });
+  })()`);
+  assert.equal(miniGround.length, 3, 'all three small pets mount on the composer');
+  for (const mini of miniGround) {
+    assert.deepEqual(mini.size, [40, 32]);
+    assert.ok(mini.ink && mini.distance <= 6, `painted sprite feet meet the composer edge (${JSON.stringify(mini)})`);
+  }
+  assert.equal(await evaluate(miniGroupOffset), 1, 'mini pets share the upstream bottom anchor');
+  await evaluate('fixturePetStage.setState({reducedMotion:false})');
   const [idleRoof] = await evaluate(queuePlacement);
   await evaluate(`(() => {
     const portal = document.querySelector('[data-above-composer-portal]');
@@ -846,6 +872,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const [roof, queueTop] = await evaluate(queuePlacement);
     assert.ok(roof <= queueTop + 1 && roof >= queueTop - 2, `pets stay at the top of the populated queue (${roof} vs ${queueTop})`);
     assert.equal(await evaluate('window.__agPrismMascotHop.getTransitionState().phase'), 'hop-up');
+    assert.equal(await evaluate(miniGroupOffset), 1, 'mini pets move with the raised stage');
   }
   for (const action of ['send', 'edit', 'delete']) await click(`document.getElementById('fixture-queue-${action}')`);
   assert.deepEqual(await evaluate('queueActions'), ['send', 'edit', 'delete'], 'all queue actions remain clickable below the pets');
@@ -865,6 +892,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate(`document.getElementById('fixture-queued-messages').remove()`);
   await settleQueue();
   assert.deepEqual(await evaluate(queuePlacement), [idleRoof, null], 'pets return to the composer when the queue is empty');
+  assert.equal(await evaluate(miniGroupOffset), 1, 'mini pets land with the stage when the queue is empty');
+  await evaluate('fixturePetStage.setState({miniPileEnabled:false})');
   await evaluate(`(() => {
     window.originalPetRig = fixturePetStage;
     const pane = document.createElement('section');
@@ -1211,6 +1240,23 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     links: [['obsidian-prism-for-codex', 'https://github.com/huan646943/obsidian-prism-for-codex', '_blank', 'noopener noreferrer']],
     creditsGrid: false, attribution: true, licenseText: true, licenseOpen: false,
   });
+  await evaluate(`window.__codexPrismUpdate.show({current:'0.2.2', latest:'0.2.3', phase:'available',
+    notes:'<img src="" onerror="window.injected=true">', automatic:false})`);
+  const update = 'document.querySelector("[data-prism-codex-update]")';
+  assert.deepEqual(await evaluate(`(() => {
+    const card = (${update});
+    return [card.querySelector('[data-update-version]').textContent.includes('0.2.3'),
+      card.querySelector('input').checked, card.querySelector('pre').textContent.startsWith('<img'), !card.querySelector('pre img')];
+  })()`), [true, false, true, true], 'the About pane shows version and safely displays release notes');
+  assert.deepEqual(await evaluate(`(() => {
+    const card = (${update});
+    card.querySelector('[data-update-action="check"]').click();
+    card.querySelector('[data-update-action="install"]').click();
+    card.querySelector('input').click();
+    return window.__codexPrismUpdate.takeCommands();
+  })()`), ['check', 'install', 'auto-on'], 'the About pane sends narrow native updater commands');
+  await evaluate(`window.__codexPrismUpdate.show({current:'0.2.2', latest:'0.2.3', phase:'staged', automatic:true})`);
+  assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /退出 Codex|Quit Codex/);
   const licenseSummary = `document.querySelector('.ag-cs-about-license summary')`;
   await evaluate(`(${licenseSummary}).click()`);
   assert.equal(await evaluate(`document.querySelector('.ag-cs-about-license').open`), true);
@@ -2490,6 +2536,72 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const framedWallpaper = '[data-app-shell-frame][data-prism-wallpaper-frame] > ' + wallpaper;
     await waitFor(`Boolean(document.querySelector('${framedWallpaper}'))`, 'the wallpaper moves under the rounded window frame');
     assert.equal(await cssValue(framedWallpaper, 'border-radius'), '14px');
+    const titlebarFixture = await evaluate(`(() => {
+      const layout = document.querySelector('[data-app-shell-main-content-layout]');
+      const surface = layout.querySelector('[data-prism-codex-surface="conversation"]');
+      const group = document.createElement('div');
+      group.id = 'fixture-titlebar-group';
+      group.style.setProperty('--app-shell-header-height', '46px');
+      surface.before(group);
+      group.append(surface);
+      Object.assign(group.style, { position: 'relative', height: '100%' });
+      const fade = document.createElement('div');
+      fade.className = 'opacity-(--app-shell-content-fade-opacity,1)';
+      Object.assign(fade.style, { position: 'absolute', inset: '0 0 auto', zIndex: '20', pointerEvents: 'none' });
+      const style = document.createElement('style');
+      style.textContent = ':where(#fixture-titlebar-group > div:first-of-type) { height: 58px; background-image: linear-gradient(#fffffff2, transparent); }';
+      const scroll = document.createElement('div');
+      scroll.id = 'fixture-titlebar-scroll';
+      scroll.setAttribute('data-app-action-timeline-scroll', '');
+      Object.assign(scroll.style, { position: 'absolute', inset: '0', overflow: 'auto', zIndex: '15' });
+      const transcript = document.createElement('div');
+      transcript.setAttribute('data-thread-user-message-navigation-content', '');
+      transcript.style.height = '1600px';
+      const marker = document.createElement('div');
+      marker.id = 'fixture-titlebar-marker';
+      Object.assign(marker.style, { marginLeft: '240px', width: '24px', height: '140px', background: '#ff00ff' });
+      const button = document.createElement('button');
+      button.id = 'fixture-titlebar-control';
+      button.addEventListener('click', () => { button.dataset.clicked = 'yes'; });
+      Object.assign(button.style, { position: 'absolute', top: '4px', left: '284px', width: '28px', height: '28px', zIndex: '30' });
+      transcript.append(marker);
+      scroll.append(transcript);
+      surface.append(scroll);
+      group.prepend(fade, style);
+      group.append(button);
+      scroll.scrollTop = 25;
+      const box = scroll.getBoundingClientRect();
+      return { x: Math.round(box.left + 252), y: Math.round(box.top), scrollTop: scroll.scrollTop };
+    })()`);
+    assert.equal(titlebarFixture.scrollTop, 25, 'the transcript can still scroll behind the titlebar cutoff');
+    const titlebarFade = '#fixture-titlebar-group > [class~="opacity-(--app-shell-content-fade-opacity,1)"]';
+    const titlebarScrollable = '#fixture-titlebar-scroll';
+    const titlebarMarker = "document.getElementById('fixture-titlebar-marker')";
+    for (const theme of ['light', 'dark']) {
+      await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
+      await waitFor(`document.documentElement.dataset.agCsTheme === '${theme}'`, 'the titlebar follows the active theme');
+      assert.equal(await cssValue(titlebarFade, 'background-image'), 'none', 'the titlebar shows the wallpaper without a separate tint');
+      assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'inset(46px 0px 0px)', 'the header clips the transcript paint');
+      const { x, y } = titlebarFixture;
+      assert.deepEqual(await pixels(x, y + 60, 1, 1), [255, 0, 255, 255], 'the scrolled transcript is fully visible below the titlebar');
+      const clipped = await pixels(x, y + 20, 1, 1);
+      await evaluate(`(${titlebarMarker}).style.visibility = 'hidden'`);
+      assert.deepEqual(await pixels(x, y + 20, 1, 1), clipped, 'the transcript contributes no pixels behind the titlebar');
+      await evaluate(`(${titlebarMarker}).style.removeProperty('visibility')`);
+    }
+    await click("document.getElementById('fixture-titlebar-control')");
+    assert.equal(await evaluate("document.getElementById('fixture-titlebar-control').dataset.clicked"), 'yes',
+      'the titlebar control remains clickable');
+    await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:false})');
+    assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'none', 'wallpaper off restores native transcript painting');
+    assert.match(await cssValue(titlebarFade, 'background-image'), /^linear-gradient/, 'wallpaper off restores the host fade');
+    await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:true})');
+    await waitFor(fullWallpaper, 'the full-window wallpaper resumes after the titlebar check');
+    await evaluate(`(() => {
+      const group = document.getElementById('fixture-titlebar-group');
+      document.getElementById('fixture-titlebar-scroll').remove();
+      group.replaceWith(group.querySelector('[data-prism-codex-surface="conversation"]'));
+    })()`);
     await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 222`,
       'the left effect covers the measured 180px sidebar and its fade without a host width variable');
     await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.width = '240px'`);

@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Compile with CodexUpdates.swift and LauncherDeployment.swift.
+import CryptoKit
+import Foundation
+
+private enum FixtureError: Error {
+    case registrationRejected
+    case expectation(String)
+}
+
+private func require(_ condition: Bool, _ message: String) throws {
+    guard condition else { throw FixtureError.expectation(message) }
+}
+
+private func rejects(_ message: String, _ operation: () throws -> Void) throws {
+    do { try operation() }
+    catch { return }
+    throw FixtureError.expectation(message)
+}
+
+private func signed(version: String, package: Data, key: Curve25519.Signing.PrivateKey) throws -> Data {
+    let hash = SHA256.hash(data: package).map { String(format: "%02x", $0) }.joined()
+    let payload = try JSONSerialization.data(withJSONObject: [
+        "version": version, "file": CodexUpdateManifest.packageName, "sha256": hash, "size": package.count,
+    ])
+    return try JSONSerialization.data(withJSONObject: [
+        "payload": payload.base64EncodedString(), "signature": key.signature(for: payload).base64EncodedString(),
+    ])
+}
+
+@main
+private struct CodexUpdateTest {
+    @MainActor
+    static func main() async throws {
+        guard CommandLine.arguments.count == 3 else { throw FixtureError.expectation("Pass the old app and newer test DMG.") }
+        let oldApp = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let package = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("prism-update-regression-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let key = Curve25519.Signing.PrivateKey()
+        let otherKey = Curve25519.Signing.PrivateKey()
+        let oldVersion = "0.2.2"
+        let newVersion = "0.2.3"
+        let current = CodexUpdateVersion(oldVersion)!
+        let newer = CodexUpdateVersion(newVersion)!
+        let manifest = try signed(version: newVersion, package: package, key: key)
+        let rogue = try signed(version: newVersion, package: package, key: otherKey)
+        let downgrade = try signed(version: "0.1.9", package: package, key: key)
+        let stage = CodexUpdateStage(directory: directory.appendingPathComponent("stage"), current: current, key: key.publicKey)
+        try require(CodexUpdateVersion("0.2.10")! > newer && CodexUpdateVersion("0.2.3-beta") == nil,
+                    "Stable versions must compare numerically.")
+        try rejects("An unknown signing key was accepted.") { try stage.store(rogue, package: package) }
+        try rejects("A downgrade was accepted.") { try stage.store(downgrade, package: package) }
+        let invalidPackage = Data(repeating: 0, count: package.count)
+        try rejects("A modified DMG was accepted.") { try stage.store(manifest, package: invalidPackage) }
+        try rejects("A mismatched release tag was accepted.") {
+            _ = try CodexUpdateManifest.verify(manifest, key: key.publicKey, newerThan: current, expected: CodexUpdateVersion("0.2.4"))
+        }
+        try require(!stage.pending, "Invalid downloads must remain unstaged.")
+
+        let applications = directory.appendingPathComponent("Applications")
+        var executable: URL?
+        try LauncherDeployment.install(from: oldApp, in: applications) { executable = $0 }
+        guard let executable else { throw FixtureError.expectation("Initial install did not register the launcher.") }
+        let installed = applications.appendingPathComponent("Prism for Codex.app")
+        func installedVersion() throws -> String? {
+            let info = try Data(contentsOf: installed.appendingPathComponent("Contents/Info.plist"))
+            let values = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any]
+            return values?["CFBundleShortVersionString"] as? String
+        }
+
+        try stage.store(manifest, package: package)
+        try rejects("A failed registration must fail the update.") {
+            try stage.apply { bundle in
+                try LauncherDeployment.install(from: bundle, in: applications) { _ in throw FixtureError.registrationRejected }
+            }
+        }
+        let rolledBack = try installedVersion()
+        try require(rolledBack == oldVersion && FileManager.default.isExecutableFile(atPath: executable.path) && stage.pending,
+                    "Registration failure must restore the working bundle and keep the update.")
+        stage.recordFailure()
+
+        let domain = "org.prism-for-codex.fixture.\(UUID())"
+        let prefs = UserDefaults(suiteName: domain)!
+        defer { prefs.removePersistentDomain(forName: domain) }
+        var hostOpen = true
+        var applied = 0
+        let controller = CodexUpdateController(stage: stage, preferences: prefs, hostIsRunning: { hostOpen }) {
+            try stage.apply { bundle in
+                try LauncherDeployment.install(from: bundle, in: applications) { _ in }
+            }
+            applied += 1
+        }
+        try require(!controller.accept([]).automatic, "Automatic updating must be off in a fresh profile.")
+        try require(controller.accept(["auto-on"]).automatic, "The automatic update preference must persist.")
+        controller.tick()
+        try require(applied == 0 && stage.failed, "A failed update must require retry.")
+        _ = controller.accept(["install"])
+        controller.tick()
+        await Task.yield()
+        try require(applied == 0, "The update must not apply while Codex is open.")
+        hostOpen = false
+        controller.tick()
+        for _ in 0..<50 where applied == 0 && !stage.failed { try await Task.sleep(for: .milliseconds(20)) }
+        let updated = try installedVersion()
+        try require(applied == 1 && updated == newVersion && !stage.pending, "After exit the verified bundle must install exactly once.")
+        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, Codex-open gate, installation, rollback")
+    }
+}
