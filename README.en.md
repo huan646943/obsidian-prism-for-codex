@@ -4,7 +4,7 @@
 
 **The visuals and usage dashboard of Obsidian Prism, adapted for Codex on macOS.**
 
-macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
+macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.0
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
@@ -45,13 +45,17 @@ Cache and the circular context indicator sit to the left of the model selector. 
 
 Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
 
+**Interaction → Typing effects** defaults to Glow. Choose Rainbow, Stars, Fireworks, or Off at any time. Saved preferences carry over.
+
 | Dark settings | Light settings |
 | :---: | :---: |
 | [![Dark Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![Light Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
 
 ### Custom wallpaper
 
-Go to **Beta → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos play muted and pause in conversations or under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
+Go to **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos loop silently on the home and conversation screens and pause under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
+
+Enable **Use colors from the image** to derive a light- or dark-mode accent from an image. **Prism Settings → Appearance → Cover the entire window** applies the current theme to the sidebar and window background. Active image and video wallpapers also extend to the sidebar.
 
 [![Codex conversation with a local wallpaper behind the messages and composer](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
 

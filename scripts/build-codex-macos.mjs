@@ -20,7 +20,8 @@ const assets = [
   'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
   'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json',
   'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
-  'dual-mascot-rig.js', 'src/compat/codex-mascot-roof.cjs', 'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
+  'dual-mascot-rig.js', 'src/compat/codex-mascot-roof.cjs', 'src/compat/codex-typing-effects.cjs',
+  'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
 ];
 const iconSource = 'assets/logo.svg';
@@ -117,7 +118,8 @@ try {
   fs.symlinkSync('/Applications', path.join(image, 'Applications'));
   run('codesign', ['--force', '--sign', '-', app]);
   run('codesign', ['--verify', '--strict', app]);
-  run('ditto', ['-c', '-k', '--keepParent', source, path.join(image, 'Prism-for-Codex-source.zip')]);
+  run('ditto', ['-c', '-k', '--norsrc', '--noextattr', '--noacl', '--keepParent',
+    source, path.join(image, 'Prism-for-Codex-source.zip')]);
   run('hdiutil', ['create', '-volname', name, '-srcfolder', image, '-ov', '-format', 'UDZO', dmg]);
   console.log(dmg);
 } finally {

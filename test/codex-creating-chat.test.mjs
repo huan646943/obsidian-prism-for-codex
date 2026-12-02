@@ -20,6 +20,7 @@ const upstreamAsset = name => execFileSync('git', ['show', upstreamRevision + ':
 const asset = name => readFileSync(resources ? join(resources, basename(name)) : new URL('../' + name, import.meta.url), 'utf8');
 const html = `<!doctype html><html data-theme="dark"><head><style>
 html,body{margin:0;height:100%;--color-surface:#191919}
+.divide-y > :not(:last-child){border-bottom:1px solid white!important}
 [data-app-shell-main-surface],[data-includes-composer],.thread-scroll-container{position:relative;height:100%}
 [data-app-shell-main-surface]{background:var(--color-surface)}
 .footer-A8ZvKV{position:absolute;bottom:0;width:100%;pointer-events:none}
@@ -232,9 +233,11 @@ function sample() {
   const cover = surface?.querySelector('.footer-A8ZvKV');
   const box = surface?.querySelector('[data-composer-body]');
   const root = document.documentElement;
+  const surfaceFill = surface ? getComputedStyle(surface).backgroundColor : null;
+  const frame = surface?.closest('[data-prism-wallpaper-frame]');
   frames.push({
     phase, theme: root.getAttribute('data-prism-codex'),
-    surface: surface ? getComputedStyle(surface).backgroundColor : null,
+    surface: frame && surfaceFill === 'rgba(0, 0, 0, 0)' ? getComputedStyle(frame).backgroundColor : surfaceFill,
     gradient: box ? getComputedStyle(box).backgroundImage.startsWith('linear-gradient') : null,
     radius: box ? getComputedStyle(box).borderTopLeftRadius : null,
     fill: cover ? getComputedStyle(cover, '::after').backgroundColor : null,
@@ -326,6 +329,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'conv-aura.js', 'prism-rim-canvas.js', 'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js',
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
+    'src/compat/codex-typing-effects.cjs',
     'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
@@ -429,7 +433,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   const pending = new Map();
   async function connectPage() {
     let port;
-    for (let i = 0; i < 120 && !port; i++) {
+    const startupDeadline = performance.now() + 12_000;
+    while (!port && performance.now() < startupDeadline) {
       const value = existsSync(marker) ? readFileSync(marker, 'utf8') : '';
       port = value.match(/^([1-9][0-9]*)\n\/devtools\/browser\//)?.[1];
       if (!port) await delay(25);
@@ -489,6 +494,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate('document.readyState === "complete" || new Promise(resolve => addEventListener("load", () => resolve(true), {once:true}))');
   await delay(70);
   await mountBundle();
+  assert.deepEqual(await evaluate('window.__agPrismWallpaper.bridge.getConfig().then(({config}) => [config.fullWindow, config.pauseOnBlur])'),
+    [true, true], 'a fresh profile enables both full-window appearance and pause on blur');
   await evaluate('fixture.scene("waiting-without-composer")');
   await delay(110);
   await evaluate('fixture.scene("waiting")');
@@ -1049,7 +1056,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     links: [['obsidian-prism-for-codex', 'https://github.com/huan646943/obsidian-prism-for-codex', '_blank', 'noopener noreferrer']],
     creditsGrid: false, attribution: true, licenseText: true, licenseOpen: false,
   });
-  await click(`document.querySelector('.ag-cs-about-license summary')`);
+  const licenseSummary = `document.querySelector('.ag-cs-about-license summary')`;
+  await evaluate(`(${licenseSummary}).scrollIntoView({block:'center'})`);
+  await click(licenseSummary);
   assert.equal(await evaluate(`document.querySelector('.ag-cs-about-license').open`), true);
   await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
   if (process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX) {
@@ -1128,6 +1137,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const header = dialog.querySelector('header');
     const tabs = dialog.querySelector('[role=tablist]');
     const rect = dialog.getBoundingClientRect();
+    const paletteCopy = document.createRange();
+    paletteCopy.selectNodeContents(dialog.querySelector('[data-ag-cs-row="palette"] [data-k="d"]'));
     return {
       safe: Math.min(rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom),
       height: rect.height,
@@ -1138,11 +1149,29 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       bodyWidthOverflow: body.scrollWidth - body.clientWidth,
       scrollY: body.scrollTop,
       rootScroll: dialog.scrollTop,
-      line: getComputedStyle(dialog.querySelector('[data-ag-cs-row] + [data-ag-cs-row]')).borderTopWidth,
+      paletteLines: new Set([...paletteCopy.getClientRects()].map(rect => rect.top)).size,
+      lines: [...dialog.querySelectorAll('.ag-cs-settings-card > *')].flatMap(row => {
+        const style = getComputedStyle(row);
+        return [style.borderTopWidth, style.borderBottomWidth];
+      }).filter(width => width !== '0px'),
+      windowScope: (() => {
+        const row = dialog.querySelector('[data-ag-cs-row="fullWindow"]');
+        const input = row?.querySelector('input[name="fullWindow"]');
+        const track = input?.parentElement;
+        if (!track) return null;
+        return {
+          role: input.getAttribute('role'),
+          width: track.offsetWidth,
+          siblings: dialog.querySelectorAll('[data-ag-cs-row="fullWindow"]').length,
+          ordered: row.previousElementSibling?.dataset.agCsRow === 'palette',
+          hasDescription: Boolean(row.querySelector('[data-k="d"]')?.textContent),
+          fits: track.getBoundingClientRect().right <= row.getBoundingClientRect().right,
+        };
+      })(),
       duplicateHeading: dialog.querySelector('.ag-cs-settings-fold-head').getClientRects().length,
     };
   })()`;
-  for (const [width, height] of [[1024, 640], [390, 320]]) {
+  for (const [width, height] of [[800, 640], [390, 320]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     for (const theme of ['light', 'dark']) {
@@ -1157,7 +1186,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         `dialog has safe margins at ${width} × ${height} in ${theme}: ${JSON.stringify(top)}`);
       assert.ok(top.headerWidth > 40 && top.tabsOverflow <= 1 && top.bodyWidthOverflow <= 1,
         `toolbar and body fit at ${width} × ${height} in ${theme}: ${JSON.stringify(top)}`);
-      assert.equal(top.line, '0px', 'settings rows do not draw separator lines');
+      if (width === 800) assert.equal(top.paletteLines, 1, 'the Chinese palette description fits on one line');
+      assert.deepEqual(top.lines, [], 'settings rows suppress host separator lines');
+      assert.deepEqual(top.windowScope, {
+        role: 'switch', width: 38, siblings: 1, ordered: true, hasDescription: true, fits: true,
+      }, 'the full-window switch follows the palette row and fits the shared appearance layout');
       assert.equal(top.duplicateHeading, 0, 'the upstream fold header does not duplicate the popup title');
       const lastItem = `(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]')`;
       await evaluate(`(${lastItem}).focus(); (${lastItem}).scrollIntoView({block:'nearest'})`);
@@ -1859,8 +1892,122 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await click(`document.querySelector(${selector})`);
   await checkCaret(false);
   assert.equal(await cssValue(editor, 'caret-color'), await cssValue(editor, 'color'), 'turning off the theme caret returns native color');
+  await t.test('typing particles follow committed native input and fully go idle', async () => {
+    const particles = '[data-prism-typing-particle]';
+    const count = () => evaluate(`document.querySelectorAll('${particles}').length`);
+    const focusEditor = () => click(`document.querySelector(${selector})`);
+    const chooseEffect = async mode => {
+      await openSettings();
+      await evaluate(`(${dialog}).querySelector('[data-ag-cs-subtab="interaction"]').click()`);
+      assert.equal(await pick('typingEffects', mode), true);
+      assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).typingEffects'), mode);
+      await closeSettings();
+      await focusEditor();
+    };
+    const finishFrame = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    await send('Input.insertText', { text: 'Glow' });
+    await finishFrame();
+    assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length`), 3,
+      'typing effects default to glow');
+    const effects = [
+      ['glow', 3, 310, 5], ['rainbow', 8, 420, 6],
+      ['fireworks', 12, 560, 8], ['stars', 7, 450, 10],
+    ];
+    for (const [mode, expected, duration, width] of effects) {
+      await evaluate(`document.documentElement.dataset.theme = '${mode === 'stars' ? 'light' : 'dark'}'`);
+      await chooseEffect(mode);
+      await send('Input.insertText', { text: 'x' });
+      await finishFrame();
+      assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="${mode}"]').length`), expected);
+      assert.equal(await cssValue(particles, 'pointer-events'), 'none');
+      assert.equal(await cssValue(particles, 'width'), width + 'px');
+      if (mode === 'stars') {
+        assert.match(await cssValue(particles, 'background-color'), /^rgb\((166, 90, 0|197, 120, 0|135, 97, 11)\)$/,
+          'stars use a deeper gold on light backgrounds');
+      }
+      const timing = await evaluate(`[...document.querySelectorAll('${particles}')].map(node =>
+        node.getAnimations().find(animation => animation.playState === 'running')?.effect.getTiming().duration)`);
+      assert.deepEqual(timing, Array(expected).fill(duration), 'each visible particle animates for its preset duration');
+      if (mode !== 'glow') {
+        await delay(95);
+        const spread = await evaluate(`(() => {
+          const rects = [...document.querySelectorAll('${particles}')].map(node => node.getBoundingClientRect());
+          return Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left));
+        })()`);
+        assert.ok(spread >= 27, mode + ' visibly fans out from the caret');
+        if (mode === 'fireworks') {
+          const quadrants = await evaluate(`new Set([...document.querySelectorAll('${particles}')].map(node => {
+            const rect = node.getBoundingClientRect();
+            const right = rect.left + rect.width / 2 > parseFloat(node.style.left);
+            const below = rect.top + rect.height / 2 > parseFloat(node.style.top);
+            return String(right) + String(below);
+          })).size`);
+          assert.equal(quadrants, 4, 'fireworks burst in all four directions');
+        }
+        if (process.env.PRISM_TEST_TYPING_VISUAL_PREFIX) {
+          const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+          writeFileSync(process.env.PRISM_TEST_TYPING_VISUAL_PREFIX + '-' + mode + '.png', Buffer.from(screenshot.data, 'base64'));
+        }
+      }
+      await delay(duration + 60);
+      assert.equal(await count(), 0, 'effects leave no particle nodes between keystrokes');
+    }
+    await evaluate('document.documentElement.dataset.theme = "dark"');
+    await send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 });
+    await finishFrame();
+    assert.equal(await count(), 0, 'IME preedit is quiet');
+    await send('Input.insertText', { text: '中' });
+    await finishFrame();
+    assert.equal(await count(), 7, 'confirmed IME text produces one burst');
+    assert.match(await evaluate('document.activeElement.textContent'), /中/);
+    await delay(500);
+    await send('Input.imeSetComposition', { text: 'test', selectionStart: 4, selectionEnd: 4 });
+    await send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+    await finishFrame();
+    assert.equal(await count(), 0, 'canceling IME preedit remains quiet');
+    await send('Input.insertText', { text: 'x' });
+    await finishFrame();
+    assert.equal(await count(), 7, 'ordinary typing works again after canceling IME preedit');
+    await delay(500);
+    await key('Backspace', 8);
+    assert.equal(await count(), 0, 'deleting never produces a burst');
+    await evaluate(`(() => {
+      const hint = document.createElement('span');
+      hint.id = 'fixture-typing-suggestion';
+      hint.dataset.inlineCompletion = '';
+      document.activeElement.append(hint);
+    })()`);
+    await send('Input.insertText', { text: 'y' });
+    assert.equal(await count(), 0, 'the native suggestion keeps the editor quiet');
+    await evaluate("document.getElementById('fixture-typing-suggestion').remove()");
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await finishFrame();
+    await send('Input.insertText', { text: 'z' });
+    assert.equal(await count(), 0, 'system reduced motion disables effects');
+    await send('Emulation.setEmulatedMedia', { features: [] });
+    await finishFrame();
+    await send('Input.insertText', { text: '!' });
+    await finishFrame();
+    assert.equal(await count(), 7, 'effects resume after reduced motion is disabled');
+    await evaluate("window.dispatchEvent(new Event('blur'))");
+    assert.equal(await count(), 0, 'blur clears particles immediately');
+    await chooseEffect('fireworks');
+    await openSettings();
+    assert.equal(await pick('performanceMode', 'performance'), true);
+    await closeSettings();
+    await focusEditor();
+    await send('Input.insertText', { text: 'x' });
+    await finishFrame();
+    assert.equal(await count(), 4, 'power saving keeps a smaller firework burst');
+    await chooseEffect('off');
+    await send('Input.insertText', { text: '.' });
+    assert.equal(await count(), 0, 'turning off an active effect stops further bursts');
+    await chooseEffect('stars');
+  });
   await openSettings();
   await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).typingEffects'), 'glow',
+    'reset restores the default glow setting');
   const importConfig = patch => evaluate(`(() => {
     const file = new File([${JSON.stringify(JSON.stringify(patch))}], "settings.json", {type:"application/json"});
     const data = new DataTransfer();
@@ -1938,8 +2085,17 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await click(`document.querySelector('[data-ag-cs-subtab="beta"]')`);
   };
   const wallpaperImage = join(profile, 'two-color.png');
-  writeFileSync(wallpaperImage, Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFklEQVR4nGP4oCwJR3IBd+CIYWhJAACyKk7BRG09mAAAAABJRU5ErkJggg==', 'base64'));
+  const samplePng = await evaluate(`(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f02227';
+    ctx.fillRect(0, 0, 256, 512);
+    ctx.fillStyle = '#0618d0';
+    ctx.fillRect(256, 0, 256, 512);
+    return canvas.toDataURL().split(',')[1];
+  })()`);
+  writeFileSync(wallpaperImage, Buffer.from(samplePng, 'base64'));
   const selectWallpaper = async path => {
     await send('Page.setInterceptFileChooserDialog', { enabled: true });
     try {
@@ -1957,6 +2113,22 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   const wallpaperReady = (view, tag = 'img') =>
     `Boolean(document.querySelector('[data-prism-codex-surface="${view}"] > ${wallpaper} > ${tag}')?.${tag === 'img' ? 'naturalWidth' : 'videoWidth'})`;
   const wallpaperPending = `!(${wallpaperSelector('apply-btn')}).disabled`;
+  const wallpaperOption = name => `document.querySelector('#prism-codex-settings input[name="${name}"]')`;
+  const fullWallpaper = `Boolean(document.querySelector('[data-prism-wallpaper-frame] > ${wallpaper}'))`;
+  const fullWindow = 'document.documentElement.hasAttribute("data-prism-window-scope")';
+  const toggleFullWindow = async () => {
+    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
+    const option = wallpaperOption('fullWindow');
+    const enabled = !await evaluate(fullWindow);
+    assert.equal(await evaluate(`(() => {
+      const input = ${option};
+      input.focus();
+      return document.activeElement === input;
+    })()`), true, 'full-window appearance is reachable in the Appearance tab');
+    await key(' ', 32);
+    await waitFor(`${enabled ? '' : '!'}${fullWindow}`, 'the appearance control saves before leaving its tab');
+    await evaluate(`document.querySelector('[data-ag-cs-subtab="beta"]').click()`);
+  };
   const setWallpaperSlider = (setting, value) => evaluate(`(() => {
     const slider = ${wallpaperSelector(setting)};
     slider.value = '${value}';
@@ -1999,6 +2171,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await t.test('wallpaper picker renders local media and applies the visual controls', async () => {
     await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
     await openWallpaper();
+    assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="beta"]').textContent.trim()`), '壁纸');
+    assert.match(await evaluate(`document.querySelector('[data-testid="prism-wallpaper-card"] .ag-prism-wp-title').textContent`), /动态背景壁纸 \(Beta\)$/);
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('[data-testid="prism-wallpaper-card"]');
@@ -2007,6 +2181,14 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await send('Emulation.clearDeviceMetricsOverride');
     assert.equal(await evaluate(`(${wallpaperSelector('path-input')}).readOnly`), true);
     assert.equal(await evaluate(wallpaperPending), false, 'Apply is disabled until a file is picked');
+    assert.equal(await evaluate(`Boolean((${wallpaperOption('fullWindow')}).closest('[data-ag-cs-group="appearance"]'))`), true);
+    assert.equal(await evaluate(`Boolean(document.querySelector('[data-testid="prism-wallpaper-card"] input[name="fullWindow"]'))`), false);
+    await waitFor(fullWindow, 'full-window appearance is active by default without a wallpaper');
+    assert.equal(await evaluate(fullWallpaper), false, 'appearance does not add a blank wallpaper layer');
+    assert.match(await cssValue('[data-prism-wallpaper-frame]', 'background-image'), /radial-gradient/);
+    assert.match(await cssValue('[data-app-shell-page-sidebar]', 'background-image'), /^linear-gradient/);
+    await toggleFullWindow();
+    await waitFor(`!${fullWindow}`, 'the stock scope is restored after disabling full-window appearance');
     const canvasTarget = [425, 154];
     await closeSettings();
     const originalPixel = await pixels(...canvasTarget, 1, 1);
@@ -2051,21 +2233,133 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await clickWallpaper('apply-btn');
     await waitFor(wallpaperReady('home'), 'applying the image renders it on the home surface');
     const mediaCSS = property => cssValue(wallpaperMedia, property);
-    assert.equal(await mediaCSS('filter'), 'blur(4px)');
+    const topEdge = wallpaper + ' .prism-wallpaper-edge[data-edge="top"]';
+    const leftEdge = wallpaper + ' .prism-wallpaper-edge[data-edge="left"]';
+    assert.equal(await mediaCSS('filter'), 'none');
+    assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'blur(4px)');
+    assert.equal(await cssValue(topEdge, 'pointer-events'), 'none');
     for (const [setting, value] of [['opacity', 0.85], ['blur', 0], ['dim', 0], ['conv-overlay', 0.65]]) {
       await setWallpaperSlider(setting, value);
       await delay(40);
     }
     assert.equal(await mediaCSS('opacity'), '0.85');
     assert.equal(await mediaCSS('filter'), 'none');
+    assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'none');
     assert.equal(await cssValue(wallpaper + ' .ag-prism-wp-dim', 'background-color'), 'rgba(8, 10, 14, 0)');
     await clickWallpaper('fit-contain');
     await waitFor(`getComputedStyle(document.querySelector('${wallpaperMedia}')).objectFit === 'contain'`, 'contain fits the image');
     await clickWallpaper('fit-cover');
     await waitFor(`getComputedStyle(document.querySelector('${wallpaperMedia}')).objectFit === 'cover'`, 'cover fills the image');
     await closeSettings();
+    const edgeProbe = await evaluate(`(() => {
+      const box = document.querySelector('${wallpaper}').getBoundingClientRect();
+      return { x: Math.floor(box.left + box.width / 2) - 4, top: Math.ceil(box.top) + 6, center: Math.ceil(box.top) + 130 };
+    })()`);
+    const sampleBlur = async y => {
+      const region = await pixels(edgeProbe.x - 64, y - 4, 128, 44);
+      const index = (4 * 128 + 64) * 4;
+      return region.slice(index, index + 4);
+    };
+    const edgeBefore = await sampleBlur(edgeProbe.top);
+    const centerBefore = await sampleBlur(edgeProbe.center);
+    await openWallpaper();
+    await setWallpaperSlider('blur', 22);
+    await waitFor(`getComputedStyle(document.querySelector('${topEdge}')).backdropFilter === 'blur(22px)'`, 'changing blur affects the edge');
+    await closeSettings();
+    assert.notDeepEqual(await sampleBlur(edgeProbe.top), edgeBefore, 'the rendered wallpaper edge softens');
+    const centerAfter = await sampleBlur(edgeProbe.center);
+    assert.ok(centerAfter.every((channel, index) => Math.abs(channel - centerBefore[index]) <= 1),
+      'the same wallpaper pixels stay sharp in the reading area within compositing rounding');
+    await openWallpaper();
+    await setWallpaperSlider('blur', 0);
+    await closeSettings();
     const imagePixel = await pixels(...canvasTarget, 1, 1);
     assert.ok(imagePixel[0] > originalPixel[0] + 50, 'picked wallpaper actually changes the visible home frame');
+    const oldAccent = await cssValue('html', '--prism-accent');
+    const sidebarPixel = await pixels(166, 22, 1, 1);
+    await openWallpaper();
+    assert.equal(await evaluate(`(${wallpaperOption('useWallpaperAccent')}).checked || (${wallpaperOption('fullWindow')}).checked`), false,
+      'picking a wallpaper preserves the saved scope and keeps image colors off');
+    await click(wallpaperOption('useWallpaperAccent'));
+    await waitFor('document.documentElement.hasAttribute("data-prism-wallpaper-accent")', 'the applied image supplies an accent');
+    const wallpaperAccent = await cssValue('html', '--prism-accent');
+    assert.notEqual(wallpaperAccent, oldAccent);
+    assert.equal(await evaluate(fullWallpaper), false, 'changing accent alone keeps the wallpaper in the main area');
+    await evaluate('document.documentElement.dataset.theme = "light"');
+    await waitFor('document.documentElement.dataset.agCsTheme === "light"', 'light theme is applied');
+    assert.notEqual(await cssValue('html', '--prism-accent'), wallpaperAccent, 'image accent adapts to light themes');
+    await evaluate('document.documentElement.dataset.theme = "dark"');
+    await waitFor('document.documentElement.dataset.agCsTheme === "dark"', 'dark theme is restored');
+    await toggleFullWindow();
+    await waitFor(fullWallpaper, 'full-window mode moves the existing wallpaper into the shell');
+    assert.equal(await evaluate(`document.querySelectorAll('${wallpaperMedia}').length`), 1, 'one media layer covers the full window');
+    await closeSettings();
+    assert.notDeepEqual(await pixels(166, 22, 1, 1), sidebarPixel, 'wallpaper visibly reaches the sidebar');
+    await evaluate(`(() => {
+      const frame = document.createElement('div');
+      frame.setAttribute('data-app-shell-frame', '');
+      Object.assign(frame.style, { position: 'absolute', inset: '0', borderRadius: '14px', overflow: 'hidden' });
+      const main = document.querySelector('main');
+      const backing = document.createElement('div');
+      backing.setAttribute('data-app-shell-surface-backing', '');
+      backing.setAttribute('aria-hidden', 'true');
+      Object.assign(backing.style, { position: 'absolute', inset: '0 0 0 180px', pointerEvents: 'none', background: '#171717' });
+      frame.append(backing, document.querySelector('[data-app-shell-page-sidebar]'), main);
+      document.body.prepend(frame);
+      fixture.scene('conversation');
+      const pane = document.createElement('div');
+      pane.className = 'electron:before:bg-surface';
+      pane.setAttribute('data-app-shell-main-content-layout', 'thread-edge-scroll');
+      pane.append(...main.children);
+      main.append(pane);
+      const styles = document.createElement('style');
+      styles.id = 'fixture-native-wallpaper-shell';
+      styles.textContent = \`
+        html[data-theme] [data-app-shell-frame] [data-app-shell-main-surface] { background: #171717 !important; }
+        [data-app-shell-main-content-layout] { position: relative; isolation: isolate; height: 100%; }
+        [data-app-shell-main-content-layout]::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #171717; }
+      \`;
+      document.head.append(styles);
+      window.__codexPrism.refresh();
+    })()`);
+    const framedWallpaper = '[data-app-shell-frame][data-prism-wallpaper-frame] > ' + wallpaper;
+    await waitFor(`Boolean(document.querySelector('${framedWallpaper}'))`, 'the wallpaper moves under the rounded window frame');
+    assert.equal(await cssValue(framedWallpaper, 'border-radius'), '14px');
+    await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 222`,
+      'the left effect covers the measured 180px sidebar and its fade without a host width variable');
+    await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.width = '240px'`);
+    await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 282`,
+      'resizing the sidebar extends the softening to its new edge');
+    await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.removeProperty('width')`);
+    await openWallpaper();
+    await setWallpaperSlider('blur', 4);
+    await waitFor(`getComputedStyle(document.querySelector('${leftEdge}')).backdropFilter === 'blur(10px)'`,
+      'side-panel wallpaper softens more strongly at the default slider value');
+    assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'blur(4px)');
+    await closeSettings();
+    assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgba(0, 0, 0, 0)',
+      'the macOS conversation backing no longer hides the wallpaper');
+    assert.match(await cssValue('[data-app-shell-page-sidebar]', 'background-image'), /^linear-gradient/);
+    assert.match(await cssValue('[data-prism-codex-surface="conversation"]', 'background-image'), /^linear-gradient/);
+    assert.equal(await cssValue('[data-app-shell-main-surface]', 'background-color'), 'rgba(0, 0, 0, 0)');
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-app-shell-main-content-layout]'), '::before').backgroundColor`),
+      'rgba(0, 0, 0, 0)', 'the native opaque conversation underlay is transparent in full-window mode');
+    assert.ok((await pixels(...canvasTarget, 1, 1))[0] > 45, 'the image visibly reaches the conversation through the native shell');
+    await openWallpaper();
+    await toggleFullWindow();
+    await waitFor(wallpaperReady('conversation'), 'disabling full-window mode returns the wallpaper to the conversation');
+    assert.equal(await cssValue('[data-app-shell-main-surface]', 'background-color'), 'rgb(23, 23, 23)', 'the host fill is restored');
+    assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgb(23, 23, 23)');
+    await click(wallpaperOption('useWallpaperAccent'));
+    await waitFor('!document.documentElement.hasAttribute("data-prism-wallpaper-accent")', 'turning off image colors restores the previous accent');
+    assert.equal(await cssValue('html', '--prism-accent'), oldAccent);
+    await evaluate(`(() => {
+      const frame = document.querySelector('[data-app-shell-frame]');
+      frame.querySelector('[data-app-shell-surface-backing]').remove();
+      frame.replaceWith(...frame.children);
+      document.getElementById('fixture-native-wallpaper-shell').remove();
+    })()`);
+    await closeSettings();
     await evaluate('fixture.scene("conversation"); window.__codexPrism.refresh()');
     await waitFor(wallpaperReady('conversation'), 'the wallpaper follows the conversation surface');
     assert.match(await cssValue(wallpaper, '--ag-prism-wp-conv-scrim'), /65%/);
@@ -2082,30 +2376,116 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor(`Boolean(document.querySelector('.ag-prism-wp-status[data-tone="error"]'))`, 'undecodable file shows an error');
     assert.equal(await evaluate(`(${wallpaperSelector('path-input')}).value`), 'two-color.png', 'failed selection keeps the previous image');
     if (wallpaperMediaDir) {
+      const player = `document.querySelector('${wallpaperMedia}')`;
+      const expectVideoFrames = async detail => {
+        const frames = await evaluate(`(${player}).getVideoPlaybackQuality().totalVideoFrames`);
+        await waitFor(`!(${player}).paused && (${player}).getVideoPlaybackQuality().totalVideoFrames > ${frames + 2}`, detail);
+      };
       for (const extension of ['mp4', 'webm']) {
         await selectWallpaper(join(wallpaperMediaDir, 'wallpaper.' + extension));
         await waitFor(wallpaperPending, extension + ' is staged');
         if (extension === 'mp4') assert.equal(await evaluate(wallpaperReady('home')), true, 'the applied wallpaper stays until confirmation');
         await clickWallpaper('apply-btn');
         await waitFor(wallpaperReady('home', 'video'), extension + ' wallpaper loads');
+        await setWallpaperSlider('blur', 16);
+        assert.equal(await pick('performanceMode', 'quality'), true);
+        await waitFor(`getComputedStyle(document.querySelector('${topEdge}')).backdropFilter === 'blur(16px)'`,
+          'quality mode keeps true edge blur during video playback');
+        for (const mode of ['performance', 'balanced']) {
+          assert.equal(await pick('performanceMode', mode), true);
+          assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'none', mode + ' avoids per-frame edge filtering');
+          assert.ok(Math.abs(Number(await cssValue(topEdge, 'opacity')) - 1 / 3) < .001,
+            'the slider controls the static edge tint in ' + mode);
+        }
+        const pauseOn = wallpaperSelector('pause-blur-on');
+        const pauseOff = wallpaperSelector('pause-blur-off');
+        if (await evaluate(`(${pauseOn}).getAttribute('aria-pressed') === 'false'`)) {
+          await clickWallpaper('pause-blur-on');
+          await waitFor(`(${pauseOn}).getAttribute('aria-pressed') === 'true'`, 'the switch turns back on');
+        }
         await closeSettings();
-        const player = `document.querySelector('${wallpaperMedia}')`;
         await evaluate("dispatchEvent(new Event('focus'))");
         await waitFor(`(${player})?.currentTime > .08 && !(${player}).paused`, extension + ' video advances when focused');
         assert.equal(await evaluate(`(${player}).muted && (${player}).loop`), true);
+        if (extension === 'mp4') {
+          await openWallpaper();
+          assert.equal(await pick('typingEffects', 'glow'), true);
+          await closeSettings();
+          await click(`document.querySelector(${selector})`);
+          await send('Input.insertText', { text: 'test' });
+          assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length`), 3);
+          await expectVideoFrames('wallpaper playback advances with typing effects enabled');
+          await openWallpaper();
+          assert.equal(await pick('typingEffects', 'off'), true);
+          await closeSettings();
+        }
         await evaluate("dispatchEvent(new Event('blur'))");
         await waitFor(`(${player}).paused`, 'blur pauses video');
         await evaluate("dispatchEvent(new Event('focus'))");
         await waitFor(`!(${player}).paused`, 'focus resumes video');
+        await openWallpaper();
+        await clickWallpaper('pause-blur-off');
+        await waitFor(`(${pauseOff}).getAttribute('aria-pressed') === 'true'`, 'the switch turns off');
+        assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '已启用动态视频壁纸（Beta）。');
+        await closeSettings();
+        await evaluate("dispatchEvent(new Event('blur'))");
+        await expectVideoFrames('turning off pause on blur lets a visible unfocused window keep playing');
+        await evaluate(`Object.defineProperty(document, 'hidden', { configurable:true, value:true });
+          document.dispatchEvent(new Event('visibilitychange'))`);
+        await waitFor(`(${player}).paused`, 'a hidden renderer pauses even with the switch off');
+        const pausedTime = await evaluate(`(${player}).currentTime`);
+        await delay(260);
+        assert.equal(await evaluate(`(${player}).currentTime`), pausedTime, 'hidden playback clock stays stopped');
+        await evaluate(`delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))`);
+        await expectVideoFrames('becoming visible resumes the same wallpaper');
+        await evaluate("dispatchEvent(new Event('focus'))");
         await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'reduce' }] });
         await waitFor(`(${player}).paused`, 'system reduced motion pauses wallpaper video');
         await send('Emulation.setEmulatedMedia', { features: [] });
         await evaluate('fixture.scene("conversation"); window.__codexPrism.refresh()');
-        await waitFor(`(${player}).paused`, 'video pauses in conversation');
+        await expectVideoFrames(extension + ' renders new wallpaper frames in a conversation');
+        await openWallpaper();
+        await evaluate(`(() => {
+          const stop = document.createElement('button');
+          stop.id = 'fixture-wallpaper-stop';
+          stop.setAttribute('aria-label', 'Stop');
+          document.querySelector('[data-composer-trailing-controls]').append(stop);
+        })()`);
+        await expectVideoFrames('balanced keeps wallpaper playing during an answer');
+        assert.equal(await pick('performanceMode', 'performance'), true);
+        await waitFor(`(${player}).paused`, 'switching to power saving pauses wallpaper during an answer');
+        const frozen = await evaluate(`[${player}.currentTime, ${player}.getVideoPlaybackQuality().totalVideoFrames]`);
+        await delay(500);
+        assert.deepEqual(await evaluate(`[${player}.currentTime, ${player}.getVideoPlaybackQuality().totalVideoFrames]`),
+          frozen, 'an active answer in power-saving mode produces no new video frames');
+        assert.equal(await pick('performanceMode', 'quality'), true);
+        await expectVideoFrames('switching to quality resumes while the answer is still running');
+        assert.equal(await pick('performanceMode', 'performance'), true);
+        await waitFor(`(${player}).paused`, 'switching back to power saving freezes the same player');
+        await evaluate(`document.getElementById('fixture-wallpaper-stop').remove()`);
+        await expectVideoFrames('ending an answer resumes video even in power-saving mode');
+        assert.equal(await pick('performanceMode', 'balanced'), true);
+        await toggleFullWindow();
+        await waitFor(fullWallpaper, 'the conversation video moves to the full-window background');
+        assert.equal(await cssValue(leftEdge, 'backdrop-filter'), 'none', 'the softer sidebar does not add a live video filter in balanced mode');
+        assert.ok(Number(await cssValue(leftEdge, 'opacity')) > Number(await cssValue(topEdge, 'opacity')));
+        assert.equal(await evaluate(`document.querySelectorAll('${wallpaper} video').length`), 1, 'the edge effect shares the active video frame');
+        await closeSettings();
+        await expectVideoFrames(extension + ' keeps rendering new frames in full-window mode');
+        await openWallpaper();
+        await toggleFullWindow();
+        await waitFor(wallpaperReady('conversation', 'video'), 'the video moves back to the main area');
+        await closeSettings();
         await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
         await openWallpaper();
       }
     }
+    await toggleFullWindow();
+    await waitFor(fullWallpaper, 'saved wallpaper uses full-window scope before restart');
+    await click(wallpaperOption('useWallpaperAccent'));
+    await waitFor('window.__agPrismWallpaper.bridge.getConfig().then(result => result.config?.useWallpaperAccent)',
+      'the image color preference is saved');
+    if (wallpaperMediaDir) assert.equal(await themeAttr('data-prism-wallpaper-accent'), null, 'video keeps the regular accent');
     await closeSettings();
   });
   const stopped = new Promise(resolve => browser.once('close', resolve));
@@ -2121,7 +2501,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   for (let i = 0; i < 90 && !await evaluate('window.fixture?.frames?.length > 2'); i++) await delay(20);
   assert.equal(await evaluate('fixture.frames[0].theme'), 'warm', 'a fresh browser process reads the saved palette on its first frame');
   await mountBundle();
-  await waitFor(wallpaperReady('home', wallpaperMediaDir ? 'video' : 'img'), 'the saved media returns after a full browser restart');
+  await waitFor(fullWallpaper, 'full-window scope is restored after a browser restart');
+  await waitFor(`Boolean(document.querySelector('${wallpaperMedia}')?.${wallpaperMediaDir ? 'videoWidth' : 'naturalWidth'})`,
+    'the saved media returns after a full browser restart');
+  if (wallpaperMediaDir) {
+    assert.equal(await evaluate('window.__agPrismWallpaper.bridge.getConfig().then(result => result.config.pauseOnBlur)'),
+      false, 'the disabled pause-on-blur preference survives a browser restart');
+    await evaluate("dispatchEvent(new Event('focus'))");
+    await waitFor(`document.querySelector('${wallpaperMedia}').getVideoPlaybackQuality().totalVideoFrames > 2`,
+      'the restored full-window video resumes rendering after restart');
+  }
   await evaluate(queueAfterRestart);
   await settleQueue();
   const [restartedRoof, restartedQueue] = await evaluate(queuePlacement);
@@ -2130,8 +2519,18 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   for (const action of ['steer', 'delete', 'menu']) await click(`document.getElementById('fixture-attached-${action}')`);
   assert.deepEqual(await evaluate('queueActions'), ['steer', 'delete', 'menu'], 'the attached rail actions remain clickable');
   await openWallpaper();
+  assert.equal(await evaluate(`(${wallpaperOption('useWallpaperAccent')}).checked && (${wallpaperOption('fullWindow')}).checked`), true,
+    'both wallpaper options persist through restart');
   await clickWallpaper('clear-btn');
   await waitFor(`!document.querySelector('${wallpaper}')`, 'clearing removes the wallpaper layer');
+  assert.equal(await evaluate(fullWindow), true, 'clearing the wallpaper keeps the full-window appearance');
+  assert.match(await cssValue('[data-prism-wallpaper-frame]', 'background-image'), /radial-gradient/);
+  assert.equal(await themeAttr('data-prism-wallpaper-accent'), null);
+  await toggleFullWindow();
+  await waitFor(`!${fullWindow}`, 'full-window appearance stays independently reversible');
+  await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
+  await waitFor(`${fullWindow} && window.__agPrismWallpaper.bridge.getConfig().then(({config}) => config.fullWindow && config.pauseOnBlur)`,
+    'restoring defaults enables both switches even after they were turned off');
   await closeSettings();
   await evaluate('localStorage.setItem("prism-for-codex.settings", "bad-json"); localStorage.setItem("prism-for-codex.palette", "alabaster")');
   await send('Page.reload');

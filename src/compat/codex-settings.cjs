@@ -25,12 +25,12 @@
   };
   const supported = new Set([
     ...Object.keys(appearance), 'targetFps', 'homeRipple', 'convRipple', 'sidebarNavFold',
-    'language', 'mascot', 'logoInk', 'placeholderStyle', 'scrollBottomMotion',
+    'language', 'mascot', 'logoInk', 'placeholderStyle', 'scrollBottomMotion', 'typingEffects',
     'telemetryModule', 'telemetryQuotaMode',
     'codeFont', 'codeFontCustom', 'chatFont', 'chatFontCustom', 'codeLigatures',
   ]);
   const includeSetting = name => supported.has(name);
-  const visibleSetting = name => includeSetting(name) && name !== 'telemetryQuotaMode';
+  const visibleSetting = name => name === 'fullWindow' || (includeSetting(name) && name !== 'telemetryQuotaMode');
   // @host-compat Codex navigation rail, separate from the project and chat list.
   const navigationRail = '[data-app-navigation-rail]';
   const settingsTrigger = '[data-prism-codex-settings-trigger]';
@@ -97,13 +97,17 @@
   function validated(patch) {
     const panel = root.__agPrismSettingsPanel;
     for (const name of Object.keys(patch)) if (!includeSetting(name)) delete patch[name];
+    const typingEffects = patch.typingEffects;
+    delete patch.typingEffects;
     const result = panel.validateImportedConfigJson(JSON.stringify(patch));
-    return result.ok ? result.settings : {};
+    const settings = result.ok ? result.settings : {};
+    if (root.__codexPrismTypingEffects.modes.includes(typingEffects)) settings.typingEffects = typingEffects;
+    return settings;
   }
   function create({ onChange, onOpen, isWarning, editorSelector }) {
     const panel = root.__agPrismSettingsPanel;
     const wallpaper = root.__codexPrismWallpaper.create();
-    const defaults = panel.getDefaultSettingsPatch();
+    const defaults = { ...panel.getDefaultSettingsPatch(), typingEffects: 'glow' };
     const i18n = root.__agCsI18nCore;
     let config = { ...defaults, ...validated({ ...stored }) };
     const get = name => config[name];
@@ -124,6 +128,10 @@
         if (element.getAttribute(attr) !== value) element.setAttribute(attr, value);
       },
       runGuardedMut: fn => fn(),
+    });
+    const typingEffects = root.__codexPrismTypingEffects.create({
+      editorSelector, reducedMotion, blocked: editor => isWarning() || usesNativeCaret(editor),
+      economical: () => get('performanceMode') === 'performance',
     });
     const listeners = new AbortController();
     const capture = { capture: true, passive: true, signal: listeners.signal };
@@ -209,6 +217,10 @@
       en: 'About', 'zh-CN': '关于', 'zh-TW': '關於',
       ja: '情報', ko: '정보', es: 'Acerca de', fr: 'À propos', de: 'Info', tr: 'Hakkında',
     };
+    const wallpaperLabels = {
+      en: 'Wallpaper', 'zh-CN': '壁纸', 'zh-TW': '桌布',
+      ja: '壁紙', ko: '배경화면', es: 'Fondo de pantalla', fr: 'Fond d’écran', de: 'Hintergrundbild', tr: 'Duvar kâğıdı',
+    };
     const caretLabels = {
       'zh-CN': ['主题光标', '输入框聚焦时使用 2 px 光标。输入法和补全沿用 Codex 原生光标。'],
       'zh-TW': ['主題游標', '輸入框取得焦點時使用 2 px 游標。輸入法和補全沿用 Codex 原生游標。'],
@@ -223,7 +235,7 @@
       const [setSmoothCaretTitle, setSmoothCaretDesc] = caretLabels[lang] ||
         ['Theme caret', 'Use a 2 px caret in the focused editor. Codex draws its own caret during composition and completions.'];
       return { ...root.__agCsLocales.getUiStrings(lang), subTabAbout: aboutLabels[lang] ?? aboutLabels.en,
-        setSmoothCaretTitle, setSmoothCaretDesc };
+        subTabBeta: wallpaperLabels[lang] ?? wallpaperLabels.en, setSmoothCaretTitle, setSmoothCaretDesc };
     };
     const button = document.createElement('button');
     button.type = 'button';
@@ -452,6 +464,8 @@
         runGuardedMut: fn => fn(),
       });
       pruneHostSettings();
+      wallpaper.mountOptions(mountPoint, lang);
+      typingEffects.mountSetting(mountPoint, lang, get('typingEffects'), value => applyBatch({ typingEffects: value }));
       arrangeSettings();
       if (before && !focused.isConnected) {
         [...mountPoint.querySelectorAll('[data-ag-cs-key="language"]')]
@@ -496,7 +510,11 @@
     });
     close.addEventListener('click', () => dialog.close());
     mountPoint.addEventListener('click', event => {
-      if (event.target.closest('[data-ag-cs-cfg-action="reset"]')) queueMicrotask(wallpaper.reset);
+      if (!event.target.closest('[data-ag-cs-cfg-action="reset"]')) return;
+      queueMicrotask(() => {
+        void wallpaper.reset();
+        if (get('typingEffects') !== defaults.typingEffects) applyBatch({ typingEffects: defaults.typingEffects });
+      });
     }, true);
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => {
@@ -522,9 +540,11 @@
       get, getLang, sync, render,
       getQuotaLabel: () => quotaLabels[getLang()] ?? quotaLabels.en,
       syncWallpaperSurface: wallpaper.setSurface,
+      syncWallpaperAnswering: wallpaper.setAnswering,
       applyPresentation() {
         syncNavigation(button.closest('[data-app-shell-page-sidebar]'));
         refreshCaret();
+        typingEffects.setMode(get('motionLevel') === 'off' ? 'off' : get('typingEffects'));
         const html = document.documentElement;
         html.dataset.prismCodexLogoInk = get('logoInk');
         if (get('placeholderStyle') === 'studio' && get('composerRestyle')) {
@@ -548,6 +568,7 @@
         root.removeEventListener('storage', storage);
         settingsThemeObserver.disconnect();
         listeners.abort();
+        typingEffects.destroy();
         observeEditor(null);
         caret.teardown();
         delete document.documentElement.dataset.prismCodexLogoInk;

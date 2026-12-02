@@ -4,14 +4,43 @@
 (() => {
   const root = globalThis;
   const storage = 'prism-for-codex.wallpaper';
-  const defaults = { enabled: false, opacity: 0.28, blurPx: 4, dimOverlay: 0.45, convOverlay: null, fit: 'cover', pauseOnBlur: true };
+  const defaults = {
+    enabled: false, opacity: 0.28, blurPx: 4, dimOverlay: 0.45, convOverlay: null, fit: 'cover', pauseOnBlur: true,
+    useWallpaperAccent: false, fullWindow: true,
+  };
   const formats = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
     avif: 'image/avif', mp4: 'video/mp4', webm: 'video/webm',
   };
   const persistedKeys = new Set(Object.keys(defaults));
   const decodeFailure = 'invalid-magic-bytes';
-  const clearedMedia = { blob: null, name: '', mediaType: '', rev: 0 };
+  const clearedMedia = { blob: null, name: '', mediaType: '', rev: 0, hue: null };
+  const edgeBlurLabels = {
+    en: 'Edge blur', 'zh-CN': '边缘模糊', 'zh-TW': '邊緣模糊', ja: '縁のぼかし', ko: '가장자리 흐림',
+    es: 'Desenfoque de bordes', fr: 'Flou des bords', de: 'Randunschärfe', tr: 'Kenar bulanıklığı',
+  };
+  const skinLabels = {
+    en: ['Use colors from the image', 'Cover the entire window'],
+    'zh-CN': ['从壁纸图片取色', '覆盖全窗'],
+    'zh-TW': ['從桌布圖片取色', '覆蓋全視窗'],
+    ja: ['壁紙画像から色を抽出', 'ウィンドウ全体に表示'],
+    ko: ['배경 이미지에서 색상 추출', '창 전체에 배경 표시'],
+    es: ['Usar colores de la imagen', 'Cubrir toda la ventana'],
+    fr: ['Utiliser les couleurs de l’image', 'Couvrir toute la fenêtre'],
+    de: ['Farben aus dem Bild verwenden', 'Das gesamte Fenster bedecken'],
+    tr: ['Görselden renk al', 'Tüm pencereyi kapla'],
+  };
+  const scopeDescriptions = {
+    en: 'Extend the current appearance into the sidebar and title bar.',
+    'zh-CN': '让当前外观延伸到侧栏和标题栏。',
+    'zh-TW': '讓目前的外觀延伸到側欄和標題列。',
+    ja: '現在の外観をサイドバーとタイトルバーにも適用します。',
+    ko: '현재 테마를 사이드바와 제목 표시줄에도 적용합니다.',
+    es: 'Extiende el aspecto actual a la barra lateral y la barra de título.',
+    fr: 'Étend l’apparence actuelle à la barre latérale et à la barre de titre.',
+    de: 'Wendet das aktuelle Design auch auf Seitenleiste und Titelleiste an.',
+    tr: 'Geçerli görünümü kenar çubuğuna ve başlık çubuğuna uygular.',
+  };
   const pendingMessages = {
     en: 'File selected. Apply to use it as the wallpaper.',
     'zh-CN': '已选择文件，点击「应用」后生效。',
@@ -23,7 +52,130 @@
     de: 'Datei ausgewählt. Klicke auf Anwenden, um sie als Hintergrund zu verwenden.',
     tr: 'Dosya seçildi. Duvar kağıdı olarak kullanmak için Uygula’ya tıklayın.',
   };
+  const wallpaperDescriptions = {
+    en: 'Local images and looping, muted MP4/WebM. The power-saving mode pauses video while Codex is responding.',
+    'zh-CN': '支持本地图片及静音循环的 MP4/WebM 视频。极速省电模式会在 Codex 回答时暂停视频。',
+    'zh-TW': '支援本機圖片及靜音循環的 MP4/WebM 影片。極速省電模式會在 Codex 回覆時暫停影片。',
+    ja: 'ローカル画像と無音ループ再生の MP4/WebM に対応。省電力モードでは Codex の応答中に動画を一時停止します。',
+    ko: '로컬 이미지와 무음 반복 재생 MP4/WebM을 지원합니다. 절전 모드에서는 Codex가 응답하는 동안 동영상이 일시 정지됩니다.',
+    es: 'Imágenes locales y vídeo MP4/WebM en bucle y sin sonido. El modo de ahorro pausa el vídeo mientras Codex responde.',
+    fr: 'Images locales et vidéos MP4/WebM en boucle et sans son. Le mode économie suspend la vidéo pendant les réponses de Codex.',
+    de: 'Lokale Bilder und stumme MP4/WebM-Videos in Schleife. Im Energiesparmodus pausiert das Video, während Codex antwortet.',
+    tr: 'Yerel görseller ve sessiz döngüde MP4/WebM video. Güç tasarrufu modu, Codex yanıt verirken videoyu duraklatır.',
+  };
   const uiStyles = `
+    #ag-prism-wallpaper-root {
+      --prism-wallpaper-edge-filter: var(--ag-prism-wp-filter);
+      --prism-wallpaper-edge-tint: calc(var(--ag-prism-wp-blur) / 48px);
+      --prism-wallpaper-sidebar-width: 0px;
+    }
+    [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
+      --prism-wallpaper-sidebar-width: var(--prism-wallpaper-measured-sidebar, var(--app-shell-left-panel-width, 0px));
+      --prism-wallpaper-sidebar-filter: blur(min(30px, calc(2.5 * var(--ag-prism-wp-blur))));
+      --prism-wallpaper-sidebar-tint: min(.65, calc(var(--ag-prism-wp-blur) / 28px));
+    }
+    #ag-prism-wallpaper-root .ag-prism-wp-media {
+      inset: 0; width: 100%; height: 100%; filter: none;
+    }
+    .prism-wallpaper-edge {
+      position: absolute; pointer-events: none;
+      backdrop-filter: var(--prism-wallpaper-edge-filter);
+    }
+    html:not([data-ag-cs-perf-mode="quality"]) #ag-prism-wallpaper-root video ~ .prism-wallpaper-edge {
+      backdrop-filter: none;
+      background: var(--prism-content);
+      opacity: var(--prism-wallpaper-edge-tint);
+    }
+    html:not([data-ag-cs-perf-mode="quality"]) #ag-prism-wallpaper-root video ~ .prism-wallpaper-edge[data-edge="left"] {
+      opacity: var(--prism-wallpaper-sidebar-tint, var(--prism-wallpaper-edge-tint));
+    }
+    .prism-wallpaper-edge:is([data-edge="top"], [data-edge="bottom"]) {
+      inset-inline: 0; height: clamp(20px, 7%, 70px);
+    }
+    .prism-wallpaper-edge[data-edge="top"] {
+      top: 0; mask-image: linear-gradient(to bottom, #000, transparent);
+    }
+    .prism-wallpaper-edge[data-edge="bottom"] {
+      bottom: 0; mask-image: linear-gradient(to top, #000, transparent);
+    }
+    .prism-wallpaper-edge:is([data-edge="left"], [data-edge="right"]) {
+      inset-block: 0; width: clamp(32px, 8%, 100px);
+    }
+    .prism-wallpaper-edge[data-edge="left"] {
+      left: 0; width: min(100%, max(clamp(32px, 8%, 100px), calc(var(--prism-wallpaper-sidebar-width) + 42px)));
+      mask-image: linear-gradient(to right, #000 min(var(--prism-wallpaper-sidebar-width), 95%), transparent);
+      backdrop-filter: var(--prism-wallpaper-sidebar-filter, var(--prism-wallpaper-edge-filter));
+    }
+    .prism-wallpaper-edge[data-edge="right"] {
+      right: 0; mask-image: linear-gradient(to left, #000, transparent);
+    }
+    html[data-prism-codex][data-prism-wallpaper-accent] {
+      --prism-accent: hsl(var(--prism-wallpaper-hue) 65% 72%);
+    }
+    html[data-prism-codex][data-ag-cs-theme="light"][data-prism-wallpaper-accent] {
+      --prism-accent: hsl(var(--prism-wallpaper-hue) 68% 33%);
+    }
+    html[data-prism-wallpaper-accent] #prism-codex-settings {
+      --settings-selected: color-mix(in srgb, var(--prism-accent) 28%, var(--settings-control));
+      --settings-selected-ink: var(--foreground);
+    }
+    :where([data-prism-wallpaper-frame]) { position: relative; }
+    [data-prism-wallpaper-frame] {
+      isolation: isolate;
+      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%);
+    }
+    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"]) [data-prism-wallpaper-frame] {
+      background: var(--prism-ambient-left) bottom / 100% 32% no-repeat,
+        var(--prism-ambient-right) bottom / 100% 32% no-repeat, var(--prism-content) !important;
+    }
+    html[data-ag-cs-theme="light"] [data-prism-wallpaper-frame] {
+      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 66%);
+    }
+    [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
+      position: absolute; border-radius: inherit; background: var(--prism-content);
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame] :is(
+      [data-app-shell-surface-backing], [data-app-shell-workspace], [data-app-shell-main-content-layout],
+      [data-app-shell-main-surface], [data-includes-composer]
+    ):not([data-prism-codex-surface="conversation"]) {
+      background: transparent !important;
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame]
+      [data-app-shell-main-surface] [class~="electron:before:bg-surface"]::before {
+      background: transparent !important;
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
+      background: linear-gradient(to bottom,
+        color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
+        color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
+    }
+    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
+      background: transparent !important;
+    }
+    html[data-prism-codex] [data-prism-wallpaper-frame]
+      :is(.app-shell-left-panel, [data-slate-sidebar-content], [data-sidebar-navigation-root]) {
+      background: transparent !important;
+    }
+    html[data-prism-codex] [data-prism-wallpaper-frame] [data-app-shell-page-sidebar] {
+      --prism-wallpaper-sidebar: color-mix(in srgb, var(--prism-side) 91%, var(--prism-accent));
+      background: linear-gradient(to right,
+        color-mix(in srgb, var(--prism-wallpaper-sidebar) 92%, transparent),
+        color-mix(in srgb, var(--prism-wallpaper-sidebar) 84%, transparent) 58%,
+        color-mix(in srgb, var(--prism-wallpaper-sidebar) 68%, transparent)) !important;
+    }
+    #prism-codex-settings .prism-wallpaper-options {
+      display: flex; flex-wrap: wrap; gap: 6px 16px;
+    }
+    #prism-codex-settings .prism-wallpaper-options label {
+      display: inline-flex; align-items: center; min-height: 28px; gap: 7px;
+      color: var(--secondary-foreground); cursor: pointer;
+    }
+    #prism-codex-settings .prism-wallpaper-options input { margin: 0; accent-color: var(--primary); }
+    #prism-codex-settings .prism-window-scope > label { cursor: pointer; }
+    #prism-codex-settings .prism-window-scope input {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      margin: 0; opacity: 0; cursor: pointer;
+    }
     #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-card {
       --wp-accent-fill: color-mix(in srgb, var(--primary) 28%, var(--settings-control));
       --wp-accent-hover: color-mix(in srgb, var(--primary) 40%, var(--settings-control));
@@ -104,6 +256,7 @@
       let result;
       request.onsuccess = () => {
         result = { ...defaults, ...clearedMedia, ...request.result };
+        if (result.mediaType === 'image' && !Object.hasOwn(request.result, 'hue')) result.hue = undefined;
         if (change) {
           result = change(result);
           store.put(result, 'current');
@@ -134,7 +287,35 @@
     });
   }
 
-  function canDecode(blob, mediaType) {
+  function wallpaperHue(image) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 48;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const buckets = Array.from({ length: 24 }, () => ({ weight: 0, offset: 0 }));
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [red, green, blue, alpha] = pixels.subarray(i, i + 4);
+      const high = Math.max(red, green, blue);
+      const low = Math.min(red, green, blue);
+      const chroma = high - low;
+      if (alpha < 128 || chroma < 24 || high < 40 || low > 218) continue;
+      let sector = (red - green) / chroma + 4;
+      if (high === red) sector = (green - blue) / chroma;
+      else if (high === green) sector = (blue - red) / chroma + 2;
+      const hue = (sector * 60 + 360) % 360;
+      const index = Math.round(hue / 15) % buckets.length;
+      const weight = chroma * alpha;
+      buckets[index].weight += weight;
+      buckets[index].offset += ((hue - index * 15 + 540) % 360 - 180) * weight;
+    }
+    const strongest = buckets.reduce((best, bucket) => bucket.weight > best.weight ? bucket : best);
+    if (strongest.weight === 0) return null;
+    return (Math.round(buckets.indexOf(strongest) * 15 + strongest.offset / strongest.weight) + 360) % 360;
+  }
+
+  function inspectMedia(blob, mediaType) {
     const video = mediaType === 'video';
     const probe = document.createElement(video ? 'video' : 'img');
     const url = URL.createObjectURL(blob);
@@ -143,10 +324,14 @@
       function finish(ok) {
         clearTimeout(timeout);
         probe.onloadedmetadata = probe.onload = probe.onerror = null;
+        let hue = null;
+        if (ok && !video) {
+          try { hue = wallpaperHue(probe); } catch {}
+        }
         probe.removeAttribute('src');
         if (video) probe.load();
         URL.revokeObjectURL(url);
-        resolve(ok);
+        resolve({ ok, hue });
       }
       if (video) {
         probe.preload = 'metadata';
@@ -163,24 +348,140 @@
     const events = new BroadcastChannel(storage);
     const database = openStore();
     let surface;
+    let frame;
+    let sidebar;
+    const sidebarWidth = '--prism-wallpaper-measured-sidebar';
+    const sidebarSize = new ResizeObserver(([entry]) => {
+      if (entry.target !== sidebar || !frame) return;
+      const width = entry.borderBoxSize[0]?.inlineSize ?? entry.target.offsetWidth;
+      frame.style.setProperty(sidebarWidth, `${width}px`);
+    });
+    let answering = false;
+    let config = defaults;
+    const controls = new Map();
+    let samplingRevision;
     let url = '';
     let revision = 0;
     let destroyed = false;
     let pending;
     database.catch(() => {});
 
+    function syncFrame() {
+      const next = !destroyed && config.fullWindow ? surface?.closest('[data-app-shell-frame]') ||
+        document.querySelector('[data-app-shell-frame]') || document.body : null;
+      const frameChanged = frame !== next;
+      if (frameChanged) {
+        frame?.removeAttribute('data-prism-wallpaper-frame');
+        frame?.style.removeProperty(sidebarWidth);
+        frame = next;
+        frame?.setAttribute('data-prism-wallpaper-frame', '');
+        document.documentElement.toggleAttribute('data-prism-window-scope', Boolean(frame));
+      }
+      const nextSidebar = frame?.querySelector('[data-app-shell-page-sidebar]');
+      if (!frameChanged && nextSidebar === sidebar) return;
+      sidebarSize.disconnect();
+      sidebar = nextSidebar;
+      frame?.style.removeProperty(sidebarWidth);
+      if (sidebar) sidebarSize.observe(sidebar, { box: 'border-box' });
+    }
+
+    function syncAccents() {
+      const html = document.documentElement;
+      const hasHue = Boolean(url && config.useWallpaperAccent && Number.isFinite(config.hue));
+      html.toggleAttribute('data-prism-wallpaper-accent', hasHue);
+      if (hasHue) html.style.setProperty('--prism-wallpaper-hue', String(config.hue));
+      else html.style.removeProperty('--prism-wallpaper-hue');
+    }
+
+    function syncOptions() {
+      for (const [name, { input, track }] of controls) {
+        input.checked = Boolean(config[name]);
+        if (track) track.dataset.switchOn = input.checked ? '1' : '0';
+      }
+    }
+
+    function mountOption(anchor, name, labelText, description) {
+      if (!anchor) return;
+      let control = controls.get(name);
+      if (!control || control.anchor !== anchor) {
+        const wrapper = document.createElement('div');
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const text = document.createElement('span');
+        input.type = 'checkbox';
+        input.name = name;
+        input.addEventListener('change', async () => {
+          const result = await bridge.saveConfig({ [name]: input.checked });
+          if (!result.ok) syncOptions();
+        });
+        let track;
+        let detail;
+        if (description) {
+          wrapper.className = 'prism-window-scope';
+          wrapper.dataset.agCsRow = name;
+          label.className = 'py-2';
+          const copy = document.createElement('span');
+          copy.className = 'flex-1';
+          const title = document.createElement('span');
+          title.className = 'ag-cs-settings-title-line';
+          text.dataset.k = 't';
+          detail = document.createElement('span');
+          detail.dataset.k = 'd';
+          title.append(text);
+          copy.append(title, detail);
+          const action = document.createElement('span');
+          action.className = 'shrink-0';
+          track = document.createElement('span');
+          track.setAttribute('role', 'group');
+          track.dataset.uiKind = 'switch';
+          const thumb = document.createElement('span');
+          thumb.className = 'ag-cs-switch-thumb';
+          thumb.setAttribute('aria-hidden', 'true');
+          input.setAttribute('role', 'switch');
+          track.append(input, thumb);
+          action.append(track);
+          label.append(copy, action);
+        } else {
+          wrapper.className = 'prism-wallpaper-options';
+          label.append(input, text);
+        }
+        wrapper.append(label);
+        anchor.after(wrapper);
+        control = { anchor, input, text, detail, track };
+        controls.set(name, control);
+      }
+      control.text.textContent = labelText;
+      if (control.detail) {
+        control.detail.textContent = description;
+        control.input.setAttribute('aria-label', labelText);
+      }
+    }
+
+    function sampleSavedImage(blob, rev) {
+      if (samplingRevision === rev) return;
+      samplingRevision = rev;
+      void inspectMedia(blob, 'image').then(({ hue }) => {
+        if (!destroyed) void sync(saved => saved.rev === rev && saved.hue === undefined ? { ...saved, hue } : saved);
+      });
+    }
+
     async function sync(change) {
       try {
-        const { blob, name, ...config } = await transaction(await database, change);
+        const { blob, name, ...saved } = await transaction(await database, change);
         if (destroyed) return { ok: false, code: 'bridge-disposed' };
+        config = saved;
         const previousUrl = url;
         if (!config.enabled || !blob) url = '';
         else if (revision !== config.rev || !url) url = URL.createObjectURL(blob);
         revision = config.rev;
         const current = { ...config, mediaPath: name, mediaUrl: url, serverRunning: Boolean(url) };
+        syncFrame();
+        syncAccents();
+        syncOptions();
         client.applyConfig(current);
         if (url !== previousUrl && previousUrl) URL.revokeObjectURL(previousUrl);
         if (change) events.postMessage('changed');
+        if (url && config.useWallpaperAccent && config.hue === undefined) sampleSavedImage(blob, config.rev);
         return { ok: true, config: current };
       } catch {
         return { ok: false, code: 'local-storage-error' };
@@ -191,6 +492,7 @@
       localFileOnly: true,
       get pendingName() { return pending?.name; },
       pendingMessage: lang => pendingMessages[lang] ?? pendingMessages.en,
+      description: lang => wallpaperDescriptions[lang] ?? wallpaperDescriptions.en,
       isOnline: () => !destroyed,
       getConfig: () => sync(),
       getMediaBlob: async () => ({ ok: false, code: decodeFailure }),
@@ -220,27 +522,55 @@
         if (!file.size) return { ok: false, code: 'empty-file' };
         if (file.size > sizeLimit) return { ok: false, code: 'file-too-large' };
         const blob = file.slice(0, file.size, mime);
-        if (!await canDecode(blob, mediaType)) return { ok: false, code: decodeFailure };
+        const { ok, hue } = await inspectMedia(blob, mediaType);
+        if (!ok) return { ok: false, code: decodeFailure };
         if (destroyed) return { canceled: true };
-        pending = { blob, name: file.name, mediaType };
+        pending = { blob, name: file.name, mediaType, hue };
         return { pending: true };
       },
       dispose() { lifetime.abort(); },
     };
     const client = root.__agPrismWallpaperFactory({
-      bridge, scopedSurface: true, uiStyles, getMountPoint: () => surface,
-      shouldPause: () => motionPreference.matches || !surface?.isConnected ||
-        surface.dataset.prismCodexSurface !== 'home',
+      bridge, scopedSurface: true, uiStyles, getMountPoint: () => frame || surface,
+      decorateRoot(layer) {
+        for (const edge of ['top', 'bottom', 'left', 'right']) {
+          const strip = document.createElement('div');
+          strip.className = 'prism-wallpaper-edge';
+          strip.dataset.edge = edge;
+          layer.append(strip);
+        }
+      },
+      shouldPause: () => motionPreference.matches || !(frame || surface)?.isConnected ||
+        (answering && document.documentElement.dataset.agCsPerfMode === 'performance'),
     });
     root.__agPrismWallpaper = client;
     events.addEventListener('message', () => void sync());
     motionPreference.addEventListener('change', client.syncVideoPlayback);
     void sync();
     return {
+      setAnswering(next) {
+        if (answering === next) return;
+        answering = next;
+        client.syncVideoPlayback();
+      },
       setSurface(next) {
         if (surface === next) { client.syncVideoPlayback(); return; }
         surface = next;
+        syncFrame();
         client.syncMountPoint();
+      },
+      mountOptions(container, lang) {
+        const [accent, scope] = skinLabels[lang] || skinLabels.en;
+        const blur = container.querySelector('[data-testid="prism-wp-blur"]');
+        if (blur) {
+          const label = edgeBlurLabels[lang] || edgeBlurLabels.en;
+          blur.setAttribute('aria-label', label);
+          blur.parentElement.querySelector('.ag-prism-wp-slider-head span').textContent = label;
+        }
+        mountOption(container.querySelector('.ag-prism-wp-path-row'), 'useWallpaperAccent', accent);
+        mountOption(container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]'),
+          'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
+        syncOptions();
       },
       reset() {
         pending = undefined;
@@ -253,6 +583,9 @@
         client.destroy();
         if (root.__agPrismWallpaper === client) delete root.__agPrismWallpaper;
         if (url) URL.revokeObjectURL(url);
+        url = '';
+        syncFrame();
+        syncAccents();
         void database.then(db => db.close(), () => {});
       },
     };

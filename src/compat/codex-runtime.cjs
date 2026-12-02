@@ -239,6 +239,7 @@
     }
     if (stopButton && stopSquare.parentElement !== stopButton) stopButton.append(stopSquare);
     const running = isStreaming();
+    settings.syncWallpaperAnswering(running);
     if (running === renderedRunning) return;
     renderedRunning = running;
     mascots?.setState({ streaming: running });
@@ -641,6 +642,7 @@
         mascotRoof?.sync();
         setAttr(telemetry?.getPrimaryBar(), 'data-cascade-id', state.id ?? '');
         usage = snapshot = null;
+        syncRunning();
         void telemetry?.refresh({ immediate: true });
       }
       if (mascots && !mascotStage?.isConnected) {
@@ -664,6 +666,7 @@
     usage = snapshot = null;
     setAttr(state?.surface, 'data-prism-codex-surface', state?.view);
     settings.syncWallpaperSurface(state?.surface);
+    if (!state?.trailing) syncRunning();
     if (state) {
       if (state.view === 'conversation') setAttr(state.auraView, 'data-prism-codex-aura-view', '');
       setAttr(state.greeting, 'data-prism-codex-greeting', '');
@@ -692,10 +695,6 @@
     return state?.id ?? null;
   }
 
-  function inspectLayout() {
-    return root.__codexPrismSettings.inspectLayout({ state, threadSelector, telemetry, contextButton, nativeContextIndicator });
-  }
-
   function status(withLayout = false) {
     const host = telemetry?.getPrimaryBar();
     const shadow = host?.shadowRoot;
@@ -715,7 +714,7 @@
       threadHasUsage: usage !== null,
       percent: usage ? Math.round(usage.fill * 100) : null,
       ...(withLayout ? {
-        layout: inspectLayout(),
+        layout: root.__codexPrismSettings.inspectLayout({ state, threadSelector, telemetry, contextButton, nativeContextIndicator }),
         startupPaint: {
           paletteAt: paint.appliedAt,
           firstPaintAt: performance.getEntriesByName('first-paint', 'paint')[0]?.startTime ?? null,

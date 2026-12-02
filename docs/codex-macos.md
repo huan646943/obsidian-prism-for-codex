@@ -18,7 +18,7 @@ Save any drafts and quit running Codex windows before launching. Start future Pr
 - Home Studio reads up to 16 recent local conversation records listed in the sidebar. It uses the original overview and activity grid, and labels this data scope.
 - Cache and the circular context indicator sit immediately left of the model selector. Both open the shared statistics card with the original water vial. The adapter uses real local conversation data and shows a dash for unavailable values.
 - Pixel companions sit on the composer's upper edge or move above the active conversation's follow-up queue. The watcher reattaches after renderer reload or launch through the installer. The native Codex General setting **Follow-up behavior** controls whether a message is queued or sent to the running turn.
-- In **Prism Settings → Beta**, choose an image, MP4, or WebM and select **Apply** to save it in the current profile. **Clear** removes the staged selection and any saved wallpaper. JSON settings export excludes the wallpaper.
+- In **Prism Settings → Wallpaper**, choose an image, MP4, or WebM and select **Apply** to save it in the current profile. **Clear** removes the staged selection and any saved wallpaper. JSON settings export excludes the wallpaper.
 - Model menus use the Prism panel, selection and effort-track colors. Inline file reviews use the Prism card and addition/deletion colors. Codex provides model selection, keyboard navigation, effort changes and file review actions.
 
 ## Local smoke test

@@ -351,6 +351,7 @@
       el.setAttribute('aria-hidden', 'true'); el.setAttribute('data-ag-prism-layer', 'wallpaper');
       const dim = doc.createElement('div');
       dim.className = 'ag-prism-wp-dim'; markNoTrOwned(dim); el.appendChild(dim);
+      opts.decorateRoot?.(el);
       if (container.firstChild && typeof container.insertBefore === 'function') container.insertBefore(el, container.firstChild);
       else container.appendChild(el);
       rootEl = el; dimEl = dim;

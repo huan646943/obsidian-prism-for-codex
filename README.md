@@ -4,7 +4,7 @@
 
 **为 macOS 上的 Codex 桌面应用带来 Obsidian Prism 的主题、动效和用量可视化。**
 
-macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
+macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.0
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
@@ -45,13 +45,17 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.1.0
 
 点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
 
+**交互 → 打字动效** 默认使用微光，也可选彩虹、星光、烟花或关闭。已保存的动效选择会保留。
+
 | 深色设置 | 浅色设置 |
 | :---: | :---: |
 | [![深色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![浅色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
 
 ### 自定义壁纸
 
-在 **Beta 内容 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM，再点 **应用**。透明度、模糊、护眼罩、对话区蒙版和铺满方式可即时调整。视频静音播放，进入对话或启用系统减少动态效果时暂停，也可设置失焦暂停。壁纸文件保存在当前 Codex 配置目录对应的本机浏览器存储中。
+在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM，再点 **应用**。透明度、模糊、护眼罩、对话区蒙版和铺满方式可即时调整。视频在首页和对话页静音循环，启用系统减少动态效果时暂停，也可设置失焦暂停。壁纸文件保存在当前 Codex 配置目录对应的本机浏览器存储中。
+
+**从壁纸图片取色** 会将图片里的主色用到界面强调色，并适配深浅主题。**Prism 设置 → 外观 → 覆盖全窗** 可把当前主题扩展到侧栏和窗口背景。使用图片或视频时，壁纸也会延伸到侧栏。
 
 [![应用本地壁纸后，背景位于消息与输入框下方的实际对话界面](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
 

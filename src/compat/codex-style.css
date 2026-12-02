@@ -48,8 +48,8 @@ html[data-prism-codex] {
 html[data-prism-codex]:not([data-codex-os="darwin"][data-codex-window-chrome="native"]) {
   background-color: var(--prism-content);
 }
-html[data-prism-codex]:not([data-codex-os="darwin"][data-codex-window-chrome="native"]) [data-app-shell-page-sidebar],
-html[data-prism-codex][data-codex-os="darwin"][data-codex-window-chrome="native"] [data-app-shell-page-sidebar]:not([data-app-shell-frame]) {
+html[data-prism-codex]:not([data-prism-window-scope], [data-codex-os="darwin"][data-codex-window-chrome="native"]) [data-app-shell-page-sidebar],
+html[data-prism-codex][data-codex-os="darwin"][data-codex-window-chrome="native"]:not([data-prism-window-scope]) [data-app-shell-page-sidebar]:not([data-app-shell-frame]) {
   background: var(--prism-side) !important;
 }
 html[data-prism-codex] [data-app-shell-main-surface] { background: var(--prism-content); }
@@ -463,6 +463,14 @@ html[data-ag-cs-motion="off"] #prism-codex-settings :is(.ag-cs-switch-thumb, [da
 @media (prefers-reduced-motion: reduce) {
   #prism-codex-settings :is(.ag-cs-switch-thumb, [data-ui-kind="switch"]) { transition: none !important; }
 }
+[data-prism-typing-particle] {
+  position: fixed; z-index: 20; width: 4px; height: 4px; border-radius: 50%;
+  pointer-events: none;
+}
+[data-prism-typing-particle="glow"] { width: 5px; height: 5px; }
+[data-prism-typing-particle="rainbow"] { width: 6px; height: 6px; }
+[data-prism-typing-particle="stars"] { width: 10px; height: 10px; border-radius: 0; }
+[data-prism-typing-particle="fireworks"] { width: 8px; height: 4px; border-radius: 3px; }
 #prism-codex-settings {
   --background: var(--prism-base); --card: var(--prism-card); --foreground: var(--prism-ink);
   --muted-foreground: var(--prism-muted); --secondary-foreground: var(--prism-secondary);
@@ -479,7 +487,7 @@ html[data-ag-cs-motion="off"] #prism-codex-settings :is(.ag-cs-switch-thumb, [da
   --settings-hover: color-mix(in srgb, var(--foreground) 10%, var(--prism-content));
   --settings-selected: #315681; --settings-selected-ink: #f2f7ff;
   position: fixed; inset: 0;
-  box-sizing: border-box; width: min(720px, calc(100vw - 2 * var(--settings-inset))); max-width: none;
+  box-sizing: border-box; width: min(760px, calc(100vw - 2 * var(--settings-inset))); max-width: none;
   height: min(570px, calc(100dvh - 2 * var(--settings-inset)));
   max-height: calc(100% - 2 * var(--settings-inset));
   overflow: hidden; padding: 0; border: 1px solid var(--prism-edge);
@@ -557,8 +565,9 @@ html[data-codex-os="darwin"][data-codex-window-chrome="native"]:has(#prism-codex
   border: 0; box-shadow: none; background: var(--settings-section); border-radius: 12px;
 }
 #prism-codex-settings #ag-cs-settings-sec .ag-cs-cfg-footer { margin-block-start: 12px; }
-#prism-codex-settings #ag-cs-settings-sec [data-ag-cs-row] + [data-ag-cs-row] {
-  border: 0; box-shadow: none;
+#prism-codex-settings #ag-cs-settings-sec .ag-cs-settings-card > * {
+  border-block-width: 0 !important;
+  box-shadow: none;
 }
 #prism-codex-settings #ag-cs-settings-sec [data-ag-cs-row] > .py-2 {
   flex-wrap: wrap; gap: 6px 14px; padding: 9px 12px; min-inline-size: 0;
