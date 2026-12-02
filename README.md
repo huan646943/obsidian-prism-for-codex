@@ -50,7 +50,7 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
   <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="首页动态壁纸录屏" />
 </p>
 
-对话页的壁纸留在消息和输入框后面，侧栏也会铺上。下面是这段画面正在播放时的录屏。GitHub 页面播放的是动图，原始文件是 [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4)。
+对话页的壁纸留在消息和输入框后面，侧栏也会铺上。下面这段是 **Obsidian 深空 / 极夜琉纱** 下正在播放的录屏。GitHub 页面播放的是动图，原始文件是 [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4)。
 
 <p align="center">
   <img src="assets/codex/showcase/wallpaper-conversation.gif" width="100%" alt="对话页动态壁纸录屏" />

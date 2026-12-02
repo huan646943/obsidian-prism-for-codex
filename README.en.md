@@ -50,7 +50,7 @@ This is a screen recording of the home screen while the video is playing. GitHub
   <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="Screen recording of the home-screen video wallpaper" />
 </p>
 
-In a conversation the wallpaper stays behind the messages and the composer, and it also covers the sidebar. This is that view while the video is playing. GitHub shows it as an animation; the recording file is [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4).
+In a conversation the wallpaper stays behind the messages and the composer, and it also covers the sidebar. This recording is **Obsidian / Polar Silk** while the video is playing. GitHub shows it as an animation; the recording file is [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4).
 
 <p align="center">
   <img src="assets/codex/showcase/wallpaper-conversation.gif" width="100%" alt="Screen recording of the conversation wallpaper" />
