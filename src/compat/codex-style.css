@@ -479,6 +479,9 @@ html[data-ag-cs-motion="off"] #prism-codex-settings :is(.ag-cs-switch-thumb, [da
 @media (prefers-reduced-motion: reduce) {
   #prism-codex-settings :is(.ag-cs-switch-thumb, [data-ui-kind="switch"]) { transition: none !important; }
 }
+[data-prism-typing-layer] {
+  position: fixed; inset: 0; z-index: 20; pointer-events: none; contain: strict;
+}
 [data-prism-typing-particle] {
   position: fixed; z-index: 20; width: 4px; height: 4px; border-radius: 50%;
   pointer-events: none;

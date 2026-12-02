@@ -116,6 +116,17 @@
       for (const a of [A_CARET, A_HOST]) doc.querySelectorAll(`[${a}]`).forEach((n) => n.removeAttribute(a));
     }
 
+    // Hides the focused caret without removing it, so the native caret can show through composition.
+    function suspend() {
+      if (!focusedEditorOnly) { teardown(); return; }
+      if (tm) { clearTimeout(tm); tm = null; }
+      cAF();
+      pTyp = pRef = pScr = false;
+      rmAttr(renderedCaret, A_VIS);
+      rmAttr(renderedCaret, A_TYP);
+      rmAttr(renderedEditor, A_CARET);
+    }
+
     function bumpMetricsEpoch() { mEpoch += 1; scanAt = 0; eCache = newWM(); }
     function invalidateSelection() { sEpoch += 1; }
 
@@ -399,7 +410,7 @@
       }
     }
 
-    return { teardown, bumpMetricsEpoch, invalidateSelection, measureSnapshot, applyMutations, sync, queue };
+    return { teardown, suspend, bumpMetricsEpoch, invalidateSelection, measureSnapshot, applyMutations, sync, queue };
   }
 
   const api = { createSmoothCaretController, snapDevicePx };

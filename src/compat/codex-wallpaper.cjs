@@ -173,16 +173,18 @@
         color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
         color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
     }
-    /* Codex scrolls the transcript behind its titlebar and paints a separate fade over it. */
+    /* Codex scrolls the transcript behind its titlebar and paints a separate fade over it.
+       A class selector inside an unanchored :has() restyles the whole shell on every host class change. */
     html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
-      :has(> [class~="opacity-(--app-shell-content-fade-opacity,1)"]):has([data-prism-codex-surface="conversation"]) {
+      [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ [data-prism-codex-surface="conversation"],
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+      [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ * [data-prism-codex-surface="conversation"] {
       --prism-wallpaper-titlebar-overlap: max(0px, calc(
         var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
       ));
     }
     html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
-      :has(> [class~="opacity-(--app-shell-content-fade-opacity,1)"]):has([data-prism-codex-surface="conversation"])
-      > [class~="opacity-(--app-shell-content-fade-opacity,1)"] {
+      [class~="opacity-(--app-shell-content-fade-opacity,1)"]:has(~ [data-prism-codex-surface="conversation"], ~ * [data-prism-codex-surface="conversation"]) {
       background-image: none;
     }
     html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-codex-surface="conversation"]
