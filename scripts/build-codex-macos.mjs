@@ -11,21 +11,21 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(process.argv[2] ?? path.join(root, 'dist/codex-macos'));
 const name = 'Prism for Codex';
 const executable = 'PrismForCodex';
-const swiftSources = ['installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift'];
+const swiftSources = ['installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift', 'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift'];
 const assets = [
   'vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'vendor/pulse-dashboard/inline-fallback.js',
   'pulse-vial-bridge.js', 'ripple-core.js', 'src/runtime/ripple-worker.js', 'home-ripple-host.js', 'conv-aura.js', 'prism-rim-canvas.js',
   'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js', 'style.css',
   'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
   'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
-  'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json',
+  'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json', 'installer/macos/Codex/update-public-key.hex',
   'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
   'dual-mascot-rig.js', 'src/runtime/mascot-hop-transition.js', 'src/compat/codex-mascot-roof.cjs', 'src/compat/codex-typing-effects.cjs',
   'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css',
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
 ];
 const iconSource = 'assets/logo.svg';
-const sourceFiles = [...assets, ...swiftSources, iconSource, 'scripts/build-codex-macos.mjs', 'docs/codex-macos.md', 'package.json'];
+const sourceFiles = [...assets, ...swiftSources, iconSource, 'scripts/build-codex-macos.mjs', 'scripts/sign-codex-update.mjs', 'docs/codex-macos.md', 'package.json'];
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'installer/macos/Codex/codex-package.json'), 'utf8'));
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 

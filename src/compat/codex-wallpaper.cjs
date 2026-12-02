@@ -173,6 +173,22 @@
         color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
         color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
     }
+    /* Codex scrolls the transcript behind its titlebar and paints a separate fade over it. */
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+      :has(> [class~="opacity-(--app-shell-content-fade-opacity,1)"]):has([data-prism-codex-surface="conversation"]) {
+      --prism-wallpaper-titlebar-overlap: max(0px, calc(
+        var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
+      ));
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+      :has(> [class~="opacity-(--app-shell-content-fade-opacity,1)"]):has([data-prism-codex-surface="conversation"])
+      > [class~="opacity-(--app-shell-content-fade-opacity,1)"] {
+      background-image: none;
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-codex-surface="conversation"]
+      [data-app-action-timeline-scroll]:has([data-thread-user-message-navigation-content]) {
+      clip-path: inset(var(--prism-wallpaper-titlebar-overlap) 0 0);
+    }
     html[data-prism-codex]:not([data-ag-prism-wallpaper="on"]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
       background: transparent !important;
     }

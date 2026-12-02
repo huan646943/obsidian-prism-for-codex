@@ -4,6 +4,107 @@
 (() => {
   const root = globalThis;
   if (root.__codexPrismSettings) return;
+  const updateCommands = [];
+  let updateState;
+  const updateText = {
+    en: {
+      title: 'Prism updates', current: 'Current version', latest: 'Latest version', check: 'Check for updates',
+      install: 'Download and install', automatic: 'Automatically update after Codex quits', notes: 'Release notes',
+      idle: '', checking: 'Checking for updates…', available: 'An update is available.',
+      downloading: 'Downloading and verifying the update…', staged: 'Update ready. Quit Codex to apply it.',
+      'staged-paused': 'Update downloaded. Choose Download and install to queue it.',
+      offline: 'Could not reach GitHub. Try checking again.', currentResult: 'You’re up to date.',
+      'verification-failed': 'The update could not be downloaded or verified. Your current version is still installed.',
+      'apply-failed': 'The update could not be installed. Try again or use the GitHub release page.',
+    },
+    zh: {
+      title: 'Prism 更新', current: '当前版本', latest: '最新版本', check: '检查更新',
+      install: '下载并安装', automatic: '退出 Codex 后自动更新', notes: '更新说明',
+      idle: '', checking: '正在检查更新…', available: '有新版本可用。',
+      downloading: '正在下载并验证更新…', staged: '更新已就绪，正常退出 Codex 后会安装。',
+      'staged-paused': '更新已下载。点击「下载并安装」后会在 Codex 退出时安装。',
+      offline: '暂时无法连接 GitHub，请重试。', currentResult: '已是最新版本。',
+      'verification-failed': '无法下载或验证更新包，当前版本仍可使用。',
+      'apply-failed': '更新安装失败，可以重试或前往 GitHub 发布页。',
+    },
+  };
+  function showUpdate(about) {
+    const card = about?.querySelector('[data-prism-codex-update]');
+    if (!card) return;
+    const strings = updateText[card.dataset.language];
+    const { current, latest, notes, phase = 'idle', automatic = false, willApply = automatic } = updateState ?? {};
+    card.querySelector('[data-update-version]').textContent = [
+      current && strings.current + ' ' + current, latest && strings.latest + ' ' + latest,
+    ].filter(Boolean).join(' · ');
+    card.querySelector('[role="status"]').textContent = strings[phase === 'current' ? 'currentResult' : phase === 'staged' && !willApply ? 'staged-paused' : phase] ?? '';
+    card.querySelector('pre').textContent = notes ?? '';
+    card.querySelector('details').hidden = !notes;
+    const auto = card.querySelector('input');
+    auto.disabled = !updateState;
+    auto.checked = automatic;
+    const busy = phase === 'checking' || phase === 'downloading';
+    card.querySelector('[data-update-action="check"]').disabled = !updateState || busy;
+    const install = card.querySelector('[data-update-action="install"]');
+    install.hidden = !latest && phase !== 'apply-failed' && phase !== 'staged';
+    install.disabled = busy;
+  }
+  root.__codexPrismUpdate = {
+    takeCommands: () => updateCommands.splice(0),
+    show(state) {
+      const unchanged = updateState && Object.keys(state).every(key => state[key] === updateState[key])
+        && Object.keys(state).length === Object.keys(updateState).length;
+      if (unchanged) return;
+      updateState = state;
+      showUpdate(document.querySelector('#prism-codex-settings [data-ag-cs-about]'));
+    },
+  };
+  function mountUpdate(about, lang) {
+    if (!about) return;
+    const language = lang.startsWith('zh') ? 'zh' : 'en';
+    let card = about.querySelector('[data-prism-codex-update]');
+    if (card?.dataset.language === language) { showUpdate(about); return; }
+    card?.remove();
+    const strings = updateText[language];
+    card = document.createElement('section');
+    card.dataset.prismCodexUpdate = '';
+    card.dataset.language = language;
+    card.className = 'ag-cs-settings-card';
+    const title = document.createElement('strong');
+    title.textContent = strings.title;
+    const version = document.createElement('p');
+    version.dataset.updateVersion = '';
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    const actions = document.createElement('div');
+    actions.className = 'ag-cs-seg-group';
+    for (const action of ['check', 'install']) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.className = 'ag-cs-seg-btn';
+      control.dataset.updateAction = action;
+      control.textContent = strings[action];
+      control.addEventListener('click', () => {
+        if (updateCommands.length < 8 && !updateCommands.includes(action)) updateCommands.push(action);
+      });
+      actions.append(control);
+    }
+    const label = document.createElement('label');
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.addEventListener('change', () => {
+      if (updateCommands.length < 8) updateCommands.push(toggle.checked ? 'auto-on' : 'auto-off');
+    });
+    label.append(toggle, ' ' + strings.automatic);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = strings.notes;
+    const notes = document.createElement('pre');
+    notes.className = 'ag-cs-license-pre';
+    details.append(summary, notes);
+    card.append(title, version, actions, label, status, details);
+    about.append(card);
+    showUpdate(about);
+  }
   const key = 'prism-for-codex.settings';
   const legacyKey = 'prism-for-codex.palette';
   const appearance = {
@@ -423,7 +524,7 @@
       for (const card of mountPoint.querySelectorAll('.ag-cs-settings-card:empty')) card.remove();
       const about = mountPoint.querySelector('[data-ag-cs-about]');
       for (const child of about?.children ? [...about.children] : []) {
-        if (!child.matches('.ag-cs-about-project, .ag-cs-about-license')) child.remove();
+        if (!child.matches('.ag-cs-about-project, .ag-cs-about-license, [data-prism-codex-update]')) child.remove();
       }
       if (about && !about.querySelector('.ag-cs-about-project')) {
         const project = document.createElement('a');
@@ -436,6 +537,7 @@
         const summary = about.querySelector('.ag-cs-about-license summary');
         summary?.append(' · Obsidian Prism / RMvdesi');
       }
+      mountUpdate(about, getLang());
       for (const group of mountPoint.querySelectorAll('[data-ag-cs-group]')) {
         if (group.querySelector('[data-ag-cs-row], [data-testid="prism-wallpaper-slot"], [data-ag-cs-about]')) continue;
         const tab = mountPoint.querySelector(`[data-ag-cs-subtab="${group.dataset.agCsGroup}"]`);
