@@ -8,11 +8,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/showcase-v5.webp" width="100%" alt="One reel of themes, the chat ripple, wallpapers, dual and quad pets, typing cursors, and usage" />
+<img src="assets/codex/showcase/showcase-v6.webp" width="100%" alt="One reel of themes, the home ripple, wallpapers, dual and quad pets, typing cursors, and usage" />
 
 </div>
 
-One reel: the four home themes, conversations in Daylight Crystal, Warm Alabaster, and Alabaster, the home click ripple, the chat character ripple, both wallpapers, then dual pets, four pets, and four pets with three crabs, the four typing cursors, then usage turning from blue to yellow.
+One reel: the four home themes, conversations in Daylight Crystal, Warm Alabaster, and Alabaster, the home click ripple, both wallpapers, then dual pets, four pets, and four pets with three crabs, the four typing cursors, then usage turning from blue to yellow.
 
 ## Themes
 
