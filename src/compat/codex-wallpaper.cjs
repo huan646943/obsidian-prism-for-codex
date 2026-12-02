@@ -5,7 +5,7 @@
   const root = globalThis;
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
-    enabled: false, opacity: 0.28, blurPx: 4, dimOverlay: 0.45, convOverlay: null, fit: 'cover', pauseOnBlur: true,
+    enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
     useWallpaperAccent: false, fullWindow: true,
   };
   const formats = {
