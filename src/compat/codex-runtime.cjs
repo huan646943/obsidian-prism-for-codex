@@ -53,7 +53,6 @@
 // Full renderer adapter.
 (() => {
   'use strict';
-
   const root = globalThis;
   if (root.__codexPrism) return;
   const telemetryModule = root.__agPrismTelemetry;
@@ -75,7 +74,7 @@
   }));
   const expandedNativePopover = '[aria-expanded="true"]:is([aria-haspopup]:not([aria-haspopup="false"]), [data-selected-reasoning-effort])';
   const modelMenuAttribute = 'data-prism-codex-model-menu';
-  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const localThreadId = root.__codexPrismLocalThreadId;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const fiveHours = 300;
   const week = 10080;
@@ -105,32 +104,22 @@
   let renderedRunning = false;
   let homeRecords = '';
   let permissionWarning = false, suspendedStatistics = null;
-  let hostFrame = 0;
+  let composerFrame = 0;
   const hostAnchors = [
     '[data-codex-composer-root]', '[data-composer-body]', '[data-composer-trailing-controls]',
     threadComposerSelector, '[data-app-shell-main-surface]', conversationMarker, editorSelector,
     modelButtonSelector, effortSliderSelector, '.Range-CJS9gM', warningLink, '[data-app-shell-page-sidebar], [data-app-navigation-rail], [data-app-navigation-rail] :is(button[aria-haspopup="menu"],svg)',
     '[data-app-shell-tab-panel-controller="right"], [data-app-shell-tab-strip-controller="right"], [data-new-tab-scroll-root]',
   ].join(',');
-  const hostObserver = new MutationObserver(records => {
-    if (hostFrame || !records.some(record => (record.type === 'attributes' ?
-      !['aria-selected', 'data-tab-id'].includes(record.attributeName) ||
-        record.target.closest('[data-app-shell-tab-strip-controller="right"], [data-app-shell-tab-panel-controller="right"]') :
-      record.target.closest?.('[data-app-navigation-rail]')) ||
-      [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE &&
-        (node.matches(hostAnchors) || node.querySelector(hostAnchors))))) return;
-    hostFrame = requestAnimationFrame(() => {
-      hostFrame = 0;
-      refresh();
-    });
+  const hostChanges = root.__codexPrismObserveHost({
+    getHost: () => state, hostAnchors, threadSelector, refresh,
   });
-
   function setAttr(el, name, value) {
     if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
   function onHostFocus(event) {
     if (event.target?.matches?.(editorSelector)) {
-      if (event.target.closest('[data-composer-body]') !== state?.composer) refresh();
+      if (event.target.closest('[data-composer-body]') !== state?.composer) hostChanges.schedule();
       return;
     }
     const menu = event.target?.closest?.('[role="menu"]');
@@ -138,11 +127,6 @@
     setAttr(menu, modelMenuAttribute, '');
     telemetry?.dismissCards();
     syncEffortAnimation();
-  }
-  function onMascotInput(event) {
-    if (!pets.rig || motionOff() || event.isComposing || !event.inputType?.startsWith('insert')) return;
-    const editor = event.target?.closest?.(editorSelector);
-    if (editor && pets.stage.parentElement?.contains(editor)) pets.rig.onUserType(event.data?.slice(-4));
   }
   function onNativeComposerControl(event) {
     const control = event.target?.closest?.('button, [role="button"]');
@@ -154,7 +138,7 @@
   const mascotYield = (card = telemetry?.getPrimaryBar()?.shadowRoot?.getElementById('context-card')) =>
     card && !card.hidden && !card.inert ? 'peek' : 'none';
   const pets = root.__codexPrismCreateMascots({
-    get, getHost: () => state, getModel: () => ({ label: modelLabel, tier: effortTier }),
+    get, editorSelector, getHost: () => state, getModel: () => ({ label: modelLabel, tier: effortTier }),
     isStreaming: () => isStreaming(), getYield: mascotYield, motionReduced: motionOff,
   });
   const nativePopoverObserver = new MutationObserver(records => {
@@ -163,14 +147,14 @@
     if (cardChange) pets.rig?.setState({ yieldMode: mascotYield(cardChange.target) });
   });
   function resolveHost() {
-    const selectedId = document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id') || '';
+    const selectedId = localThreadId(document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id'));
     const editors = [...document.querySelectorAll(editorSelector)].filter(el =>
       !el.closest('[inert], [aria-hidden="true"]') && el.getBoundingClientRect().height > 0);
     const focusedComposer = document.activeElement?.closest('[data-composer-body]');
     const editor = editors.find(el => el.closest('[data-composer-body]') === focusedComposer)
       || (selectedId && editors.find(el => {
         const marker = el.closest('[data-codex-composer-root]')?.querySelector(conversationMarker);
-        return marker?.getAttribute('data-above-composer-conversation-id').replace(/^local:/, '') === selectedId.replace(/^local:/, '');
+        return localThreadId(marker?.getAttribute('data-above-composer-conversation-id')) === selectedId;
       }))
       || editors.find(el => el.closest('[data-composer-body]') === state?.composer)
       || editors[0];
@@ -181,11 +165,10 @@
     const surface = editor.closest('[data-includes-composer], [data-app-shell-main-surface]');
     if (!composerRoot || !surface) return null;
     const isThreadComposer = Boolean(composer.closest(threadComposerSelector));
-    const sidebarId = (isThreadComposer ? selectedId : '').replace(/^local:/, '').toLowerCase();
+    const sidebarId = isThreadComposer ? selectedId : null;
     const portalIds = Array.from(composerRoot.querySelectorAll(conversationMarker),
-      marker => marker.getAttribute('data-above-composer-conversation-id').replace(/^local:/, '').toLowerCase());
-    const threadId = (portalIds.includes(sidebarId) && uuid.test(sidebarId) && sidebarId) ||
-      portalIds.find(id => uuid.test(id)) || (uuid.test(sidebarId) ? sidebarId : null);
+      marker => localThreadId(marker.getAttribute('data-above-composer-conversation-id')));
+    const threadId = (sidebarId && portalIds.includes(sidebarId) && sidebarId) || portalIds.find(Boolean) || sidebarId;
     const view = isThreadComposer || threadId ? 'conversation' : 'home';
     const trailing = composer.querySelector('[data-composer-trailing-controls]');
     const model = trailing?.querySelector(modelButtonSelector);
@@ -269,7 +252,7 @@
     effortTier = model.getAttribute('data-selected-reasoning-effort');
     modelLabel = model.textContent.trim();
     state.model = model;
-    pets.syncModel();
+    if (previousTier !== effortTier || previousLabel !== modelLabel) pets.syncModel();
     const bar = telemetry?.getPrimaryBar();
     if (bar && bar.parentElement === state.toolbar) insertBar(state.toolbar, bar);
     if (previousTier !== effortTier) syncEffortAnimation();
@@ -296,9 +279,14 @@
     }
   }
   const onReducedMotionChange = () => applyPreferences();
-  const composerObserver = new MutationObserver(() => {
-    syncRunning();
-    syncModelAction();
+  const composerObserver = new MutationObserver(records => {
+    if (composerFrame || records.every(record => record.type === 'childList' &&
+      [...record.addedNodes, ...record.removedNodes].every(node => node === stopSquare))) return;
+    composerFrame = requestAnimationFrame(() => {
+      composerFrame = 0;
+      syncRunning();
+      syncModelAction();
+    });
   });
 
   const rim = root.__agPrismRimCanvas.createPrismRimCanvasController({
@@ -323,9 +311,13 @@
     getLang: settings.getLang,
     uiText: (language) => ({
       ...root.__agCsLocales.getUiStrings(language),
+      refreshBtnTitle: language.startsWith('zh') ? '刷新本机统计' : 'Refresh local statistics',
+      quotaPoolsTitle: language.startsWith('zh') ? '最近记录的配额' : 'Latest recorded quotas',
+      quotaLoading: language.startsWith('zh') ? '正在读取本机记录…' : 'Reading local records…',
+      quotaEmptyHint: language.startsWith('zh') ? '本机近期会话暂无配额记录。' : 'No quotas recorded in recent local conversations.',
       homeLocalScopeNote: language.startsWith('zh')
-        ? '仅统计此设备侧栏中的最近 16 个会话'
-        : 'Up to 16 recent local conversations from the sidebar',
+        ? '最多统计此设备最近 16 个本地会话的记录'
+        : 'Records from up to 16 recent local conversations on this device',
     }),
   });
 
@@ -575,6 +567,8 @@
 
   function releaseVisuals() {
     composerObserver.disconnect();
+    if (composerFrame) cancelAnimationFrame(composerFrame);
+    composerFrame = 0;
     nativePopoverObserver.disconnect();
     state?.composer.removeEventListener('pointerover', onNativeComposerControl, true);
     state?.composer.removeEventListener('pointerdown', onNativeComposerControl, true);
@@ -608,6 +602,13 @@
 
   function refresh() {
     if (destroyed) return null;
+    const deferred = hostChanges.beginRefresh();
+    const id = reconcileHost();
+    if (deferred && deferred.id === id) applyUsage(deferred.current);
+    return id;
+  }
+
+  function reconcileHost() {
     applyTheme();
     settings.sync();
     settings.syncWallpaperWorkspace();
@@ -709,20 +710,33 @@
       } : {}),
     };
   }
-
+  function currentConversation() {
+    return destroyed ? null : hostChanges.currentConversation();
+  }
+  function applyUsage(current) {
+    if (JSON.stringify(current) === JSON.stringify(usage)) return true;
+    usage = current;
+    snapshot = current && makeSnapshot(current);
+    syncRunning();
+    void telemetry?.refresh({ immediate: true });
+    return true;
+  }
   root.__codexPrism = {
     refresh,
+    currentConversation,
     status,
     wantsMascots: () => Boolean(state && get('mascot') !== 'off' && (!pets.rig || !root.__agPrismMascotHop)),
     mountMascots: pets.mount,
     homeSessionIds() {
-      if (!state?.greeting) return [];
+      if (get('homeLayout') !== 'studio' || !state?.greeting?.isConnected) return null;
       const rows = document.querySelectorAll('[data-app-action-sidebar-thread-id^="local:"]');
-      const ids = [...rows].map(row => row.getAttribute('data-app-action-sidebar-thread-id').slice(6));
-      return [...new Set(ids.filter(id => uuid.test(id)))].slice(0, homeSessionLimit);
+      const ids = Array.from(rows, row => localThreadId(row.getAttribute('data-app-action-sidebar-thread-id')));
+      return [...new Set(ids.filter(Boolean))].slice(0, homeSessionLimit);
     },
-    updateHome(data) {
-      if (refresh() || get('homeLayout') !== 'studio' || !state?.greeting?.isConnected) return false;
+    homeRefreshId: homeStudio.getHostRefreshId,
+    updateHome(data, refreshId) {
+      if (currentConversation() || get('homeLayout') !== 'studio' || !state?.greeting?.isConnected) return false;
+      homeStudio.completeHostRefresh(refreshId);
       const serialized = JSON.stringify(data);
       if (homeRecords === serialized) return true;
       homeRecords = serialized;
@@ -730,22 +744,20 @@
       return true;
     },
     update(id, current) {
-      if (id !== refresh()) return false;
-      if (JSON.stringify(current) === JSON.stringify(usage)) return true;
-      usage = current;
-      snapshot = current && makeSnapshot(current);
-      syncRunning();
-      void telemetry?.refresh({ immediate: true });
-      return true;
+      if (id !== currentConversation()) return false;
+      if (id !== (state?.id ?? null)) {
+        hostChanges.deferUsage(id, current);
+        return true;
+      }
+      return applyUsage(current);
     },
     remove() {
       if (destroyed) return;
       destroyed = true;
-      hostObserver.disconnect();
-      if (hostFrame) cancelAnimationFrame(hostFrame);
+      hostChanges.disconnect();
       root.removeEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
       document.removeEventListener('focusin', onHostFocus);
-      document.removeEventListener('input', onMascotInput);
+      document.removeEventListener('input', pets.onInput);
       document.removeEventListener('keydown', onStatisticsKey, true);
       document.removeEventListener('pointerdown', onStatisticsOutside, true);
       document.removeEventListener('click', onStatisticsOutside, true);
@@ -769,7 +781,7 @@
     },
   };
   document.addEventListener('focusin', onHostFocus);
-  document.addEventListener('input', onMascotInput);
+  document.addEventListener('input', pets.onInput);
   document.addEventListener('keydown', onStatisticsKey, true);
   document.addEventListener('pointerdown', onStatisticsOutside, true);
   document.addEventListener('click', onStatisticsOutside, true);
@@ -777,12 +789,5 @@
   root.addEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
   applyPreferences();
   refresh();
-  hostObserver.observe(document.body || html, {
-    childList: true, subtree: true, attributes: true,
-    attributeFilter: [
-      'data-above-composer-conversation-id', 'data-app-action-sidebar-thread-selected',
-      'data-thread-find-composer', 'data-thread-composer-backdrop',
-      'data-reduced-motion', 'data-app-shell-sidebar-open', 'aria-selected', 'data-tab-id',
-    ],
-  });
+  hostChanges.observe(document.body || html);
 })();

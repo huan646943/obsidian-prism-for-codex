@@ -329,7 +329,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'conv-aura.js', 'prism-rim-canvas.js', 'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js',
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
-    'src/compat/codex-typing-effects.cjs',
+    'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs',
     'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
@@ -587,6 +587,97 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       }
     }
   });
+  await t.test('session replies reuse a current host and reject late data during a click', async () => {
+    const timings = await evaluate(`(async () => {
+      const first = '11111111-2222-4333-8444-555555555555';
+      const next = '22222222-2222-4333-8444-555555555555';
+      const prism = window.__codexPrism;
+      fixture.scene('conversation');
+      prism.refresh();
+      const count = Element.prototype.getBoundingClientRect;
+      let editorReads = 0;
+      Element.prototype.getBoundingClientRect = function () {
+        if (this.matches('[data-composer-body] [contenteditable="true"]')) editorReads++;
+        return count.call(this);
+      };
+      const row = document.querySelector('[data-app-action-sidebar-thread-row]');
+      const switchChat = () => {
+        const marker = document.querySelector('[data-above-composer-conversation-id]');
+        marker.setAttribute('data-above-composer-conversation-id', next);
+        row.setAttribute('data-app-action-sidebar-thread-id', 'local:device-scope-1:' + next);
+        row.setAttribute('data-app-action-sidebar-thread-selected', 'true');
+      };
+      row.addEventListener('click', switchChat, { once: true });
+      const originalId = row.getAttribute('data-app-action-sidebar-thread-id');
+      const selected = row.getAttribute('data-app-action-sidebar-thread-selected');
+      try {
+        const accepted = Array.from({ length: 8 }, () => prism.update(first, null)).every(Boolean);
+        const polled = Array.from({ length: 60 }, () => prism.currentConversation()).every(id => id === first);
+        const idleReads = editorReads;
+        row.click();
+        const stale = prism.update(first, null);
+        const readsAfterSwitch = editorReads;
+        const current = prism.update(next, { fill: .12, window: 1000, used: 120, limits: [] });
+        const last = '33333333-2222-4333-8444-555555555555';
+        document.querySelector('[data-above-composer-conversation-id]').setAttribute('data-above-composer-conversation-id', last);
+        row.setAttribute('data-app-action-sidebar-thread-id', 'local:' + last);
+        const secondStale = !prism.update(next, null);
+        const lastAccepted = prism.update(last, { fill: .37, window: 1000, used: 370, limits: [] });
+        const beforeFrame = prism.status().percent;
+        const repeatReads = editorReads - readsAfterSwitch;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        return { accepted, polled, idleReads, stale, current, secondStale, lastAccepted, beforeFrame,
+          afterFrame: prism.status().percent, switchReads: readsAfterSwitch - idleReads, repeatReads };
+      } finally {
+        Element.prototype.getBoundingClientRect = count;
+        row.setAttribute('data-app-action-sidebar-thread-id', originalId);
+        row.setAttribute('data-app-action-sidebar-thread-selected', selected);
+        fixture.scene('conversation');
+        prism.refresh();
+      }
+    })()`);
+    assert.deepEqual(timings, { accepted: true, polled: true, idleReads: 0, stale: false, current: true,
+      secondStale: true, lastAccepted: true, beforeFrame: null, afterFrame: 37, switchReads: 0, repeatReads: 0 });
+  });
+  await t.test('restored large draft stays legible at the composer scroll edge', async () => {
+    await evaluate(`(() => {
+      const native = document.createElement('style');
+      native.id = 'fixture-draft-fade';
+      native.textContent = ':where(.vertical-scroll-fade-mask) { mask-image: linear-gradient(#000 calc(100% - 20px), transparent); }';
+      document.head.append(native);
+    })()`);
+    try {
+      for (const theme of ['dark', 'light']) {
+        await evaluate(`document.documentElement.dataset.theme = '${theme}'; fixture.scene('conversation'); window.__codexPrism.refresh()`);
+        await evaluate("fixture.scene('home'); window.__codexPrism.refresh()");
+        const area = await evaluate(`(() => {
+          fixture.scene('conversation');
+          const layout = document.querySelector('[data-composer-input-layout]');
+          const editor = layout.querySelector('[contenteditable="true"]');
+          layout.classList.add('vertical-scroll-fade-mask');
+          Object.assign(layout.style, { height:'52px', overflowY:'auto' });
+          Object.assign(editor.style, { height:'110px', fontSize:'32px', lineHeight:'36px', position:'relative' });
+          const draft = document.createElement('div');
+          draft.textContent = 'Draft with large text';
+          const ink = document.createElement('span');
+          Object.assign(ink.style, { position:'absolute', left:'25px', width:'10px', top:'106px', height:'4px', background:'#f0f' });
+          editor.replaceChildren(draft, ink);
+          window.__codexPrism.refresh();
+          layout.scrollTop = layout.scrollHeight;
+          const r = layout.getBoundingClientRect();
+          return [Math.floor(r.left + 29), Math.floor(r.bottom - 2), layout.scrollTop];
+        })()`);
+        assert.ok(area[2] > 0, 'the draft scrolls inside the existing composer height');
+        assert.deepEqual(await pixels(area[0], area[1], 1, 1), [255, 0, 255, 255],
+          `large draft paint stays opaque at the scroll edge in ${theme}`);
+        await evaluate(`document.querySelector('[data-prism-codex-composer]').removeAttribute('data-prism-codex-composer')`);
+        const nativePixel = await pixels(area[0], area[1], 1, 1);
+        assert.notDeepEqual(nativePixel, [255, 0, 255, 255], 'the native scroll fade still applies outside the Prism composer');
+      }
+    } finally {
+      await evaluate(`document.getElementById('fixture-draft-fade').remove(); document.documentElement.dataset.theme = 'dark'; fixture.scene('conversation'); window.__codexPrism.refresh()`);
+    }
+  });
   const wallpaperDefaults = `window.__agPrismWallpaper.bridge.getConfig().then(({config}) => [
     config.opacity, config.blurPx, config.dimOverlay, config.convOverlay, config.fullWindow, config.pauseOnBlur
   ])`;
@@ -658,6 +749,49 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(readSidebar), [answering, null], 'finishing one conversation does not stop a different one');
   await evaluate('fixture.sidebarRunning("one", false)');
   assert.deepEqual(await evaluate(readSidebar), [null, null], 'cancelling removes the running marker');
+
+  const sidebarPalettes = await evaluate(`(async function () {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const html = document.documentElement;
+    const previousPalette = html.dataset.prismCodex;
+    const row = document.querySelector('[data-app-action-sidebar-thread-selected="true"]');
+    const bar = () => getComputedStyle(row, '::after').backgroundImage;
+    const result = [];
+    try {
+      for (const palette of ['crystal', 'alabaster', 'obsidian', 'warm']) {
+        html.dataset.prismCodex = palette;
+        const idle = bar();
+        fixture.sidebarRunning('two', true);
+        await Promise.resolve();
+        const spinner = row.querySelector('[data-loading-indicator]');
+        const core = getComputedStyle(spinner, '::after').backgroundColor;
+        const dot = getComputedStyle(spinner.querySelector('svg')).backgroundColor;
+        const ring = getComputedStyle(spinner, '::before').backgroundImage;
+        const running = bar();
+        fixture.sidebarRunning('two', false);
+        await Promise.resolve();
+        result.push({ core, dot, ring, idle, running, cleared: bar() === idle });
+      }
+      return result;
+    } finally {
+      html.dataset.prismCodex = previousPalette;
+      fixture.sidebarRunning('two', false);
+    }
+  })()`);
+  for (const [index, [core, dot, ring]] of [
+    ['rgb(255, 255, 255)', 'rgb(37, 99, 235)', 'rgb(124, 58, 237)'],
+    ['rgb(255, 255, 255)', 'rgb(194, 89, 52)', 'rgb(154, 52, 18)'],
+    ['rgb(15, 19, 29)', 'rgb(220, 238, 255)', 'rgb(27, 73, 178)'],
+    ['rgb(25, 23, 21)', 'rgb(252, 232, 220)', 'rgb(140, 63, 39)'],
+  ].entries()) {
+    const sample = sidebarPalettes[index];
+    assert.deepEqual([sample.core, sample.dot, sample.cleared], [core, dot, true]);
+    assert.ok(sample.ring.includes(ring));
+    if (index < 2) {
+      assert.notEqual(sample.running, sample.idle);
+      assert.ok(sample.running.includes('rgb(217, 119, 6)'));
+    } else assert.equal(sample.running, sample.idle);
+  }
 
   const effortAnimation = `(() => {
     const range = document.querySelector('.Range-CJS9gM');
@@ -768,6 +902,51 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         (${ring}).style.setProperty('--used-angle', '0deg');`);
     }
   });
+  await t.test('typing and send finish before Prism mascot and toolbar work', async () => {
+    const metrics = await evaluate(`(async () => {
+      const editor = document.querySelector('[data-prism-codex-composer] [contenteditable="true"]');
+      const rig = fixturePetStage;
+      const onType = rig.onUserType;
+      const trailing = document.querySelector('[data-composer-trailing-controls]');
+      const query = trailing.querySelector;
+      const stop = document.createElement('button');
+      let typing = 0, modelReads = 0;
+      rig.onUserType = tail => { typing++; return onType(tail); };
+      trailing.querySelector = function (selector) {
+        if (selector.includes('data-selected-reasoning-effort')) modelReads++;
+        return query.call(this, selector);
+      };
+      try {
+        editor.focus();
+        for (const data of ['a', '!']) editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data }));
+        const typingInInput = typing;
+        const send = document.createElement('button');
+        send.addEventListener('click', () => {
+          stop.setAttribute('aria-label', 'Stop');
+          trailing.append(stop);
+        }, { once: true });
+        send.click();
+        const nativeSendVisible = stop.isConnected;
+        for (let i = 0; i < 5; i++) {
+          stop.setAttribute('aria-label', i % 2 === 0 ? '停止' : 'Stop');
+          await Promise.resolve();
+        }
+        const beforePaint = modelReads;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return { typingInInput, typing, nativeSendVisible, beforePaint, modelReads,
+          stopStyled: stop.hasAttribute('data-prism-codex-stop') };
+      } finally {
+        rig.onUserType = onType;
+        delete trailing.querySelector;
+        stop.remove();
+      }
+    })()`);
+    assert.equal(metrics.nativeSendVisible, true);
+    assert.equal(metrics.typingInInput, 0, JSON.stringify(metrics));
+    assert.equal(metrics.typing, 1, 'the pet reacts once to a burst in the same frame');
+    assert.equal(metrics.beforePaint, 0, 'toolbar changes are batched outside the send microtasks');
+    assert.ok(metrics.modelReads <= 1 && metrics.stopStyled, JSON.stringify(metrics));
+  });
   const petCanvases = `(() => [...document.querySelectorAll('[data-prism-codex-pets] .ag-v2-mascot-canvas')]
     .map(canvas => [canvas.getBoundingClientRect().width, canvas.getBoundingClientRect().height, canvas.width, canvas.height]))()`;
   for (const display of [{width:810, height:590, density:2}, {width:1160, height:673, density:1}]) {
@@ -866,14 +1045,34 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     }
     portal.append(queue);
   })()`);
-  for (const height of [64, 112]) {
-    await evaluate(`document.getElementById('fixture-queued-messages').style.height = '${height}px'`);
+  await settleQueue();
+  await evaluate(`(() => {
+    const scope = document.querySelector('[data-prism-codex-pets]').closest('[data-codex-composer-root]');
+    const query = scope.querySelectorAll;
+    let scans = 0;
+    scope.querySelectorAll = function (selector) {
+      if (selector.includes('data-above-composer-portal') || selector.includes('data-composer-rail-item')) scans++;
+      return query.call(this, selector);
+    };
+    window.fixtureEndRoofScans = () => {
+      delete scope.querySelectorAll;
+      delete window.fixtureEndRoofScans;
+      return scans;
+    };
+  })()`);
+  for (const height of [64, 112, 146]) {
+    await evaluate(`(() => {
+      const queue = document.getElementById('fixture-queued-messages');
+      queue.style.height = '${height}px';
+      queue.firstElementChild.textContent = 'send ${height}';
+    })()`);
     await settleQueue();
     const [roof, queueTop] = await evaluate(queuePlacement);
     assert.ok(roof <= queueTop + 1 && roof >= queueTop - 2, `pets stay at the top of the populated queue (${roof} vs ${queueTop})`);
     assert.equal(await evaluate('window.__agPrismMascotHop.getTransitionState().phase'), 'hop-up');
     assert.equal(await evaluate(miniGroupOffset), 1, 'mini pets move with the raised stage');
   }
+  assert.equal(await evaluate('fixtureEndRoofScans()'), 0, 'queue content and resize reuse the same roof anchors');
   for (const action of ['send', 'edit', 'delete']) await click(`document.getElementById('fixture-queue-${action}')`);
   assert.deepEqual(await evaluate('queueActions'), ['send', 'edit', 'delete'], 'all queue actions remain clickable below the pets');
   await evaluate(`document.querySelector('[data-above-composer-portal]').hidden = true`);
@@ -900,6 +1099,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     pane.id = 'fixture-side-chat';
     pane.setAttribute('data-includes-composer', 'true');
     pane.setAttribute('data-app-shell-focus-area', 'right-panel');
+    pane.setAttribute('data-app-shell-tab-panel-controller', 'right');
+    pane.dataset.tabId = 'side-chat:fixture';
     pane.style.cssText = 'position:absolute;right:0;top:50px;width:340px;z-index:30';
     const root = document.createElement('div');
     root.setAttribute('data-codex-composer-root', '');
@@ -918,6 +1119,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate(`fixturePetStage === originalPetRig && Boolean(
     document.querySelector('#fixture-side-chat [data-prism-codex-pets]'))`), true,
   'focusing the second editor moves the same pet rig into the side pane');
+  await evaluate(`(() => {
+    const pane = document.getElementById('fixture-side-chat');
+    pane.hidden = true;
+    pane.dataset.tabId = 'side-chat:inactive';
+  })()`);
+  await waitFor(`fixturePetStage === originalPetRig && Boolean(
+    document.querySelector('main [data-prism-codex-pets]'))`, 'hiding the active side chat returns the pet rig without a main-editor click');
+  await evaluate(`(() => {
+    const pane = document.getElementById('fixture-side-chat');
+    pane.hidden = false;
+    pane.querySelector('[role="textbox"]').focus();
+  })()`);
+  await waitFor(`Boolean(document.querySelector('#fixture-side-chat [data-prism-codex-pets]'))`,
+    'the side chat can reclaim the same rig after becoming visible');
   await evaluate(`document.querySelector('main [role="textbox"]').focus()`);
   await delay(650);
   assert.equal(await evaluate(`fixturePetStage === originalPetRig && Boolean(
@@ -1219,9 +1434,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   assert.equal(await evaluate(`(${dialog}).contains(document.activeElement)`), true, 'native dialog acquires focus');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-subtab]')].map(tab => tab.dataset.agCsSubtab)`),
-    ['all', 'appearance', 'interaction', 'modules', 'beta', 'about']);
+    ['all', 'appearance', 'interaction', 'beta', 'about']);
   assert.equal(await evaluate(`Boolean((${dialog}).querySelector(
-    '[data-ag-cs-group="thought"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
+    '[data-ag-cs-group="thought"], [data-ag-cs-group="modules"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
   'unavailable host options are removed from the settings dialog');
   await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').getAttribute('aria-selected')`), 'true');
@@ -1246,15 +1461,58 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(`(() => {
     const card = (${update});
     return [card.querySelector('[data-update-version]').textContent.includes('0.2.3'),
-      card.querySelector('input').checked, card.querySelector('pre').textContent.startsWith('<img'), !card.querySelector('pre img')];
+      card.querySelector('[role="switch"]').getAttribute('aria-checked') === 'true',
+      card.querySelector('pre').textContent.startsWith('<img'), !card.querySelector('pre img')];
   })()`), [true, false, true, true], 'the About pane shows version and safely displays release notes');
   assert.deepEqual(await evaluate(`(() => {
     const card = (${update});
     card.querySelector('[data-update-action="check"]').click();
     card.querySelector('[data-update-action="install"]').click();
-    card.querySelector('input').click();
     return window.__codexPrismUpdate.takeCommands();
-  })()`), ['check', 'install', 'auto-on'], 'the About pane sends narrow native updater commands');
+  })()`), ['check', 'install'], 'the About pane sends native updater commands');
+  const updateSwitch = `(${update}).querySelector('[role="switch"]')`;
+  const updateCopy = await evaluate(`(() => {
+    const toggle = ${updateSwitch};
+    return [toggle.getAttribute('aria-label'), document.getElementById(toggle.getAttribute('aria-describedby')).textContent];
+  })()`);
+  assert.ok(['自动更新', 'Automatic updates'].includes(updateCopy[0]));
+  assert.match(updateCopy[1], /退出 Codex 后安装|when Codex quits/);
+
+  await evaluate(`(${updateSwitch}).focus()`);
+  await key(' ', 32);
+  assert.deepEqual(await evaluate(`[window.__codexPrismUpdate.takeCommands(), (${updateSwitch}).getAttribute('aria-checked')]`),
+    [['auto-on'], 'true'], 'the switch toggles with the keyboard and shows immediate feedback');
+  await click(updateSwitch);
+  assert.deepEqual(await evaluate(`[window.__codexPrismUpdate.takeCommands(), (${updateSwitch}).getAttribute('aria-checked')]`),
+    [['auto-off'], 'false'], 'the switch also responds to the pointer');
+  const updateTheme = await evaluate('document.documentElement.dataset.theme');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
+  for (const theme of ['light', 'dark']) {
+    await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
+    await delay(50);
+    const layout = await evaluate(`(() => {
+      const card = (${update});
+      const check = card.querySelector('[data-update-action="check"]');
+      const track = card.querySelector('[data-ui-kind="switch"]');
+      return { palette: document.documentElement.dataset.agCsTheme, fits: card.scrollWidth <= card.clientWidth,
+        checkHeight: check.getBoundingClientRect().height, fill: getComputedStyle(check).backgroundColor,
+        trackWidth: track.getBoundingClientRect().width, thumb: track.querySelector('span').getBoundingClientRect().width };
+    })()`);
+    assert.equal(layout.palette, theme);
+    assert.ok(layout.fits && layout.checkHeight >= 25 && layout.fill !== 'rgba(0, 0, 0, 0)' &&
+      layout.trackWidth >= 36 && layout.thumb >= 12, JSON.stringify(layout));
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
+  await evaluate(`document.documentElement.dataset.theme = ${JSON.stringify(updateTheme)}`);
+  const showUpdatePhase = phase => evaluate(`window.__codexPrismUpdate.show({current:'0.2.3', phase:${JSON.stringify(phase)},automatic:false})`);
+  const updaterCheck = `(${update}).querySelector('[data-update-action="check"]')`;
+  await showUpdatePhase('checking');
+  assert.equal(await evaluate(`(${updaterCheck}).checkVisibility() && (${updaterCheck}).disabled`), true,
+    'the busy check button stays visible while duplicate clicks are disabled');
+  await showUpdatePhase('offline');
+  assert.equal(await evaluate(`(${updaterCheck}).disabled`), false, 'a failed check can be retried');
+  await showUpdatePhase('current');
+  assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /已是最新版本|up to date/);
   await evaluate(`window.__codexPrismUpdate.show({current:'0.2.2', latest:'0.2.3', phase:'staged', automatic:true})`);
   assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /退出 Codex|Quit Codex/);
   const licenseSummary = `document.querySelector('.ag-cs-about-license summary')`;
@@ -1270,11 +1528,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       descriptions.push(await evaluate(`(${dialog}).querySelector('[data-ag-cs-row="lightPreset"] [data-k="d"]').textContent`));
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX + '-' + theme + '.png', Buffer.from(shot.data, 'base64'));
-      await click(`(${dialog}).querySelector('[data-ag-cs-subtab="modules"]')`);
+      await click(`(${dialog}).querySelector('[data-ag-cs-subtab="interaction"]')`);
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
       await delay(220);
-      const modules = await send('Page.captureScreenshot', { format: 'png' });
-      writeFileSync(process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX + '-modules-' + theme + '.png', Buffer.from(modules.data, 'base64'));
+      const interaction = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX + '-interaction-' + theme + '.png', Buffer.from(interaction.data, 'base64'));
       await click(`(${dialog}).querySelector('[data-ag-cs-subtab="appearance"]')`);
     }
     await send('Emulation.clearDeviceMetricsOverride');
@@ -1642,13 +1900,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await pick('scrollBottomMotion', 'instant'), true);
   assert.equal(await checkScroll(), 260, 'instant takes the native pane to the bottom');
   assert.equal(await evaluate('nativeScrollCount'), 2, 'both choices preserve the native click');
-  await evaluate(`(${dialog}).querySelector('[data-ag-cs-subtab="modules"]').click()`);
+  await evaluate(`(${dialog}).querySelector('[data-ag-cs-subtab="interaction"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-group="interaction"] [data-ag-cs-row="effortSliderModule"]').checkVisibility()`), true);
   await evaluate('fixture.effortMenu()');
   for (const mode of ['off', 'on', 'auto']) {
     assert.equal(await pick('effortSliderModule', mode), true);
     assert.equal(await evaluate(`!!${effortAnimation}`), mode !== 'off', 'the toggle affects the native effort control animation');
   }
   await evaluate('document.getElementById("effort-menu").remove()');
+  await evaluate(`(${dialog}).querySelector('[data-ag-cs-subtab="appearance"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="telemetryModule"]').checkVisibility()`), true);
   for (const mode of ['off', 'on', 'auto']) {
     assert.equal(await pick('telemetryModule', mode), true);
     assert.equal(await evaluate('!!document.querySelector("[data-ag-prism-pulse-bar]")'), mode !== 'off');
@@ -1772,6 +2033,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   const greetingAlignment = () => cssValue('[data-feature=game-source]', 'text-align');
   for (const [layout, alignment] of [['classic', 'center'], ['off', 'end'], ['studio', 'start']]) {
     assert.equal(await pick('homeLayout', layout), true);
+    const selection = await evaluate('window.__codexPrism.homeSessionIds()');
+    assert.equal(Array.isArray(selection), layout === 'studio', 'only Studio requests usage history');
     await evaluate('window.__codexPrism.updateHome({records:[],limits:[]})');
     assert.equal(await greetingAlignment(), alignment);
     assert.equal((await visibleStudioHeight()) > 0, layout === 'studio');
@@ -1817,6 +2080,43 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
     await openSettings();
   }
+  await t.test('Studio reads scoped local conversations and refreshes recorded quotas', async () => {
+    await closeSettings();
+    const snapshot = { records: [{
+      cascadeId: '11111111-2222-4333-8444-555555555555',
+      days: { '2026-12-02': { calls: 1, total: 240, input: 100, cacheRead: 60,
+        models: { 'fixture-model': { total: 240, input: 100, cacheRead: 60 } } } },
+    }], limits: [] };
+    const ids = await evaluate(`(() => {
+      const rows = [...document.querySelectorAll('[data-app-action-sidebar-thread-row]')];
+      rows[0].dataset.appActionSidebarThreadId = 'local:device-scope-1:11111111-2222-4333-8444-555555555555';
+      rows[1].dataset.appActionSidebarThreadId = 'local:22222222-2222-4333-8444-555555555555';
+      window.__codexPrism.refresh();
+      return window.__codexPrism.homeSessionIds();
+    })()`);
+    assert.deepEqual(ids, [snapshot.records[0].cascadeId, '22222222-2222-4333-8444-555555555555']);
+    assert.equal(await evaluate(`window.__codexPrism.updateHome(${JSON.stringify(snapshot)})`), true);
+    await click(`document.querySelector('.ag-cs-home-tab[data-tab="models"]')`);
+    assert.ok(await evaluate(`document.querySelector('.ag-cs-home-panel-body').textContent.includes('fixture-model')`));
+    await click(`document.querySelector('.ag-cs-home-tab[data-tab="quotas"]')`);
+    const button = "document.querySelector('.ag-cs-quota-refresh')";
+    assert.equal(await evaluate(`window.__codexPrism.homeRefreshId()`), 0, 'visiting the quota tab does not request a forced reload');
+    await click(button);
+    const request = await evaluate(`[window.__codexPrism.homeRefreshId(), (${button}).disabled]`);
+    assert.ok(request[0] > 0 && request[1], 'manual refresh queues a local reload and shows pending feedback');
+    assert.equal(await evaluate(`window.__codexPrism.updateHome(${JSON.stringify(snapshot)})`), true);
+    assert.equal(await evaluate(`window.__codexPrism.homeRefreshId()`), request[0], 'an automatic poll cannot complete a manual request');
+    const updated = { ...snapshot, limits: [{ usedPercent: 25, minutes: 300 }] };
+    assert.equal(await evaluate(`window.__codexPrism.updateHome(${JSON.stringify(updated)}, ${request[0]})`), true);
+    await waitFor(`!window.__codexPrism.homeRefreshId() && !(${button}).disabled`, 'the matching reply clears pending feedback');
+    assert.ok(await evaluate(`document.querySelector('.ag-cs-quota-grid').checkVisibility()`), 'recorded quotas render after refresh');
+    await click(button);
+    const sameRequest = await evaluate('window.__codexPrism.homeRefreshId()');
+    assert.ok(sameRequest > request[0]);
+    await evaluate(`window.__codexPrism.updateHome(${JSON.stringify(updated)}, ${sameRequest})`);
+    await waitFor(`!window.__codexPrism.homeRefreshId() && !(${button}).disabled`, 'unchanged data still completes a manual refresh');
+    await openSettings();
+  });
   assert.equal(await pick('homeRipple', true), true);
   assert.equal(await pick('homeGlow', true), true);
   const homeOptics = () => evaluate(`(() => {
@@ -2055,6 +2355,51 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       return [b.x-range.x,b.y-range.y];
     })()`);
     assert.ok(offset.every(delta => Math.abs(delta) <= 1), 'the 2 px caret stays aligned to the native selection: ' + offset);
+    await evaluate(`(() => {
+      const ed = document.querySelector(${selector}), selection = getSelection();
+      window.fixtureCaretMarkup = { nodes: [...ed.childNodes], anchor: selection.anchorNode, offset: selection.anchorOffset };
+      ed.style.height = 'auto';
+      ed.replaceChildren(document.createElement('p'));
+    })()`);
+    const fontSamples = [];
+    for (const location of ['normal', 'large', 'after-large']) {
+      const expected = await evaluate(`(() => {
+        const p = document.querySelector(${selector}).firstElementChild;
+        const normal = document.createTextNode('Normal ');
+        const large = document.createElement('strong');
+        large.style.fontSize = '32px';
+        large.textContent = '大字号';
+        p.replaceChildren(normal, large);
+        const native = document.createRange();
+        const text = '${location}' === 'normal' ? normal : large.firstChild;
+        native.setStart(text, text.length);
+        native.collapse(true);
+        if ('${location}' === 'after-large') getSelection().collapse(p, p.childNodes.length);
+        else getSelection().collapse(text, text.length);
+        const { x, y, height } = native.getBoundingClientRect();
+        return [x, y, height];
+      })()`);
+      await checkCaret(true);
+      await delay(90);
+      const painted = await evaluate(`(() => {
+        const { x, y, height, width } = (${overlay}).getBoundingClientRect();
+        return [x, y, height, width];
+      })()`);
+      assert.equal(painted[3], 2, 'the caret stays 2 px wide for mixed sizes');
+      assert.ok(expected.every((value, index) => Math.abs(painted[index] - value) <= 1),
+        `${view} ${location}: expected native caret ${expected}, drew ${painted}`);
+      fontSamples.push(painted[2]);
+    }
+    assert.ok(fontSamples[1] >= fontSamples[0] + 12, 'large text gets a proportionally taller caret');
+    t.diagnostic(`${view} mixed-size caret heights ${fontSamples.join('/')}`);
+    await evaluate(`(() => {
+      const ed = document.querySelector(${selector}), { nodes, anchor, offset } = window.fixtureCaretMarkup;
+      ed.style.removeProperty('height');
+      ed.replaceChildren(...nodes);
+      getSelection().collapse(anchor, offset);
+      delete window.fixtureCaretMarkup;
+    })()`);
+
     if (process.env.PRISM_TEST_CARET_PREFIX) {
       const box = await evaluate(`(() => {const r=(${overlay}).getBoundingClientRect();
         return {x:Math.round(r.x)-110,y:Math.round(r.y)-8,width:185,height:45,scale:1};})()`);
@@ -2109,8 +2454,39 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       await focusEditor();
     };
     const finishFrame = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    await send('Input.insertText', { text: 'Glow' });
-    await finishFrame();
+    const captureTypingGeometry = `(() => {
+      const data = Object.getOwnPropertyDescriptor(InputEvent.prototype, 'data');
+      const measure = Range.prototype.getClientRects;
+      let inInput = false;
+      let synchronousReads = 0;
+      const endInput = () => { inInput = false; };
+      document.addEventListener('input', endInput);
+      Object.defineProperty(InputEvent.prototype, 'data', {
+        ...data,
+        get() {
+          if (this.type === 'input' && this.isTrusted) inInput = true;
+          return data.get.call(this);
+        },
+      });
+      Range.prototype.getClientRects = function () {
+        if (inInput) synchronousReads++;
+        return measure.call(this);
+      };
+      window.fixtureEndTypingGeometry = () => {
+        document.removeEventListener('input', endInput);
+        Object.defineProperty(InputEvent.prototype, 'data', data);
+        Range.prototype.getClientRects = measure;
+        delete window.fixtureEndTypingGeometry;
+        return synchronousReads;
+      };
+    })()`;
+    await evaluate(captureTypingGeometry);
+    try {
+      await send('Input.insertText', { text: 'Glow' });
+      await finishFrame();
+    } finally {
+      assert.equal(await evaluate('fixtureEndTypingGeometry()'), 0, 'typing effects do not measure a range during native input');
+    }
     assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length`), 3,
       'typing effects default to glow');
     const effects = [
@@ -2133,7 +2509,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         node.getAnimations().find(animation => animation.playState === 'running')?.effect.getTiming().duration)`);
       assert.deepEqual(timing, Array(expected).fill(duration), 'each visible particle animates for its preset duration');
       if (mode !== 'glow') {
-        await delay(95);
+        await evaluate(`document.querySelectorAll('${particles}').forEach(node => {
+          for (const animation of node.getAnimations()) animation.currentTime = ${duration * .45};
+        })`);
         const spread = await evaluate(`(() => {
           const rects = [...document.querySelectorAll('${particles}')].map(node => node.getBoundingClientRect());
           return Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left));
@@ -2277,13 +2655,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate('peerWindow.close()');
   const wallpaper = '#ag-prism-wallpaper-root';
   const wallpaperMedia = wallpaper + ' .ag-prism-wp-media';
-  const waitFor = async (expression, detail) => {
+  async function waitFor(expression, detail) {
     for (let i = 0; i < 80; i++) {
       if (await evaluate(expression)) return;
       await delay(35);
     }
     assert.fail(detail);
-  };
+  }
   const wallpaperSelector = name => `document.querySelector('[data-testid="prism-wp-${name}"]')`;
   const clickWallpaper = name => click(wallpaperSelector(name));
   const openWallpaper = async () => {
@@ -2670,6 +3048,40 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await click(`document.querySelector('[data-tab-id="workspace-new-tab:test"] [role="tab"]')`);
     await waitFor(`${backingFill} === 'rgba(0, 0, 0, 0)'`, 'returning to the empty workspace restores its wallpaper');
     assert.deepEqual(await pixels(...workspacePoint, 1, 1), tintedWorkspace);
+    const workspaceSwitches = await evaluate(`(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      await frame();
+      await frame();
+      const tab = id => document.querySelector('[data-tab-id="' + id + ':test"] [role="tab"]');
+      const backing = document.querySelector('[data-app-shell-tab-panel-controller="right"]').parentElement;
+      const hasWallpaper = () => backing.hasAttribute('data-prism-workspace-new-tab-backing');
+      const originalBounds = Element.prototype.getBoundingClientRect;
+      let editorReads = 0;
+      Element.prototype.getBoundingClientRect = function () {
+        if (this.matches('[data-composer-body] [contenteditable="true"]')) editorReads++;
+        return originalBounds.call(this);
+      };
+      try {
+        const states = [];
+        for (let i = 0; i < 12; i++) {
+          tab('terminal').click();
+          await Promise.resolve();
+          states.push(hasWallpaper());
+          tab('workspace-new-tab').click();
+          // A telemetry reply can arrive before the wallpaper observer runs.
+          window.__codexPrism.update('stale-fixture-id', null);
+          await Promise.resolve();
+          states.push(hasWallpaper());
+          await frame();
+        }
+        await frame();
+        return { correctBacking: states.every((shown, index) => shown === (index % 2 === 1)), editorReads };
+      } finally {
+        Element.prototype.getBoundingClientRect = originalBounds;
+      }
+    })()`);
+    assert.deepEqual(workspaceSwitches, { correctBacking: true, editorReads: 0 },
+      'workspace-only changes update the backing before paint without resolving the composer');
     await openWallpaper();
     await toggleFullWindow();
     await waitFor(wallpaperReady('conversation'), 'disabling full-window mode returns the wallpaper to the conversation');
@@ -2748,7 +3160,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           await closeSettings();
           await click(`document.querySelector(${selector})`);
           await send('Input.insertText', { text: 'test' });
-          assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length`), 3);
+          await waitFor(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length === 3`,
+            'typing effects paint on the next frame while the video plays');
           await expectVideoFrames('wallpaper playback advances with typing effects enabled');
           await openWallpaper();
           assert.equal(await pick('typingEffects', 'off'), true);

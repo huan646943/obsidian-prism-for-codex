@@ -127,13 +127,13 @@
 
     function measureBox(doc, ed, refresh, hasSel, range, isCol) {
       const edR = rectOf(ed), [padL, gh, emptyTop] = getMetrics(ed, refresh), NO_BOX = { collapsed: false };
-      const mkBox = (left, top, height) => {
-        // A collapsed element range can span an entire block or placeholder.
-        const caretHeight = limitBlockHeight && height > gh * 1.5 ? gh : height;
+      const mkBox = (left, top, height, textRange = false) => {
+        // A text range already reports the inline font's actual height.
+        const caretHeight = limitBlockHeight && !textRange && height > gh * 1.5 ? gh : height;
         if ((ed.scrollHeight || 0) > (ed.clientHeight || 0) + 2 && edR.height > 0 && (top < edR.top - 4 || top + caretHeight > edR.bottom + 6)) return NO_BOX;
         return { collapsed: true, left, top, height: caretHeight };
       };
-      const mkR = (r, l) => mkBox(l ?? r.left, r.top, r.height);
+      const mkR = (r, l, textRange) => mkBox(l ?? r.left, r.top, r.height, textRange);
       const saveProbe = (r) => {
         if (r && r.height > 0 && r.height < 36 && edR.height > 0) eCache.set(ed, [r.left - edR.left, r.top - edR.top, r.height, mEpoch]);
       };
@@ -186,7 +186,7 @@
           if (!end) return null;
           try {
             const tr = doc.createRange();
-            const tryAt = (st, rt) => { tr.setStart(n, st); tr.setEnd(n, end); const r = rRect(tr); return okR(r, rt) ? mkR(r, rt ? r.right : r.left) : null; };
+            const tryAt = (st, rt) => { tr.setStart(n, st); tr.setEnd(n, end); const r = rRect(tr); return okR(r, rt) ? mkR(r, rt ? r.right : r.left, true) : null; };
             return tryAt(end) || tryAt(end - 1, 1);
           } catch {}
         }
@@ -200,7 +200,14 @@
           // Guard 1 & 2: 芯片内部对齐右侧；元素级光标紧邻内联/装饰芯片后先于 getClientRects() 对齐右侧
           const chip = (scIsEl ? sc : sc?.parentElement || sc?.parentNode)?.closest?.('[contenteditable="false"],[data-lexical-decorator]');
           const prevEl = !chip && scn && so > 0 ? scn[so - 1] : null;
-          let box = chip && chip !== ed && ed.contains(chip) ? inlineRight(chip, 1) : prevEl ? inlineRight(prevEl) : null;
+          let box;
+          if (limitBlockHeight && prevEl && isEl(prevEl) && !isBlockEl(prevEl) && !isDecoEl(prevEl)) {
+            let tail = prevEl.lastChild;
+            for (let depth = 0; depth < 8 && isEl(tail) && !isDecoEl(tail); depth++) tail = tail.lastChild;
+            if (isTxt(tail) && !isBlankTxt(tail)) box = prevEnd(tail, true);
+          }
+          box ||= chip && chip !== ed && ed.contains(chip) ? inlineRight(chip, 1) : prevEl ? inlineRight(prevEl) : null;
+          if (box && !isBlockEl(prevEl)) return box;
           const r0 = rRect(range);
           if (box && prevEl && isBlockEl(prevEl) && okR(r0) && r0.top >= box.top + box.height - 2) box = null;
           if (box) return box;
@@ -209,10 +216,10 @@
             if (!so || (isTxt(sc) && isBlankTxt(sc)) || (scIsEl && so > 0)) {
               const pv = scIsEl && so > 0 ? findPrev(scn[so - 1], 1) : findPrev(sc);
               if (isEl(pv) && prevRect && M.abs(r0.top - prevRect.top) < M.max(gh, prevRect.height) && r0.left < prevRect.right - 2) {
-                return mkR(r0, prevRect.right + 1);
+                return mkR(r0, prevRect.right + 1, isTxt(sc));
               }
             }
-            return mkR(r0);
+            return mkR(r0, undefined, isTxt(sc));
           }
           const brBox = (n, sgl) => {
             const r = isBr(n) ? rectOf(n) : null;
@@ -354,9 +361,14 @@
     function queue(isTyping, immediate, refresh, isScroll) {
       if (isDead()) return;
       pTyp ||= !!isTyping; pRef ||= !!refresh; pScr ||= !!isScroll;
-      cAF();
+      if (raf && !immediate) return;
       const run = () => { const t = pTyp, r = pRef, s = pScr; pTyp = pRef = pScr = false; sync(t, r, s); };
-      immediate ? run() : (raf = rAF(() => { raf = 0; run(); }));
+      if (immediate) {
+        cAF();
+        run();
+      } else {
+        raf = rAF(() => { raf = 0; run(); });
+      }
     }
 
     return { teardown, bumpMetricsEpoch, invalidateSelection, measureSnapshot, applyMutations, sync, queue };

@@ -18,8 +18,8 @@ private let rendererModules = [
     "ripple-core.js", "ripple-worker.js", "home-ripple-host.js", "conv-aura.js", "prism-rim-canvas.js",
     "usage-core.js", "i18n-core.js", "i18n-locales.js", "home-studio-panel.js",
     "settings-panel.js", "i18n-ext-beta4.js", "settings-ext-beta4.js", "font-customizer.js", "smooth-caret.js", "motion-engine.js",
-    "wallpaper-client.js", "wallpaper-settings-ui.js", "codex-wallpaper.cjs", "codex-mascot-roof.cjs",
-    "codex-typing-effects.cjs", "codex-runtime.cjs",
+    "wallpaper-client.js", "wallpaper-settings-ui.js", "codex-wallpaper.cjs", "codex-mascot-roof.cjs", "codex-sidebar-running.cjs",
+    "codex-typing-effects.cjs", "codex-host-observer.cjs", "codex-runtime.cjs",
 ]
 private let payloadError = NSError(domain: service, code: 1, userInfo: [
     NSLocalizedDescriptionKey: "The Prism renderer resources are missing."
@@ -122,6 +122,8 @@ private final class SessionUsage {
     private var overviewCache: [URL: (size: Int, usage: HomeUsage)] = [:]
     private let scanLimit: UInt64 = 1_048_576
     private var nextDiscovery = Date.distantPast
+    private var nextHomeFallback = Date.distantPast
+    private var recentHomeIDs: [UUID] = []
     private let rediscoveryDelay: TimeInterval = 3
 
     init(_ codexHome: URL) {
@@ -129,19 +131,21 @@ private final class SessionUsage {
     }
 
     private func sessionFile(_ id: UUID) -> URL? {
-        let manager = FileManager.default
-        if let cached = files[id], manager.fileExists(atPath: cached.path) { return cached }
+        if let cached = files[id], FileManager.default.fileExists(atPath: cached.path) { return cached }
         files[id] = nil
+        discoverSessionFiles()
+        return files[id]
+    }
+    private func discoverSessionFiles() {
         let now = Date()
-        guard now >= nextDiscovery else { return nil }
+        guard now >= nextDiscovery else { return }
         nextDiscovery = now.addingTimeInterval(rediscoveryDelay)
-        let names = manager.enumerator(at: sessions, includingPropertiesForKeys: nil)
+        let names = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil)
         while let file = names?.nextObject() as? URL {
             guard file.lastPathComponent.hasPrefix("rollout-"), file.pathExtension == "jsonl" else { continue }
             let suffix = file.deletingPathExtension().lastPathComponent.suffix(36)
             if let found = UUID(uuidString: String(suffix)) { files[found] = file }
         }
-        return files[id]
     }
 
     func read(_ id: UUID) throws -> Usage? {
@@ -172,6 +176,32 @@ private final class SessionUsage {
             }
         }
         return records
+    }
+
+    func homeSessionIDs(_ sidebar: [UUID]) -> [UUID] {
+        let matching = { sidebar.filter { self.files[$0].map { FileManager.default.fileExists(atPath: $0.path) } ?? false } }
+        let known = matching()
+        if !known.isEmpty { return known }
+        let now = Date()
+        guard now >= nextHomeFallback else { return recentHomeIDs }
+        discoverSessionFiles()
+        let discovered = matching()
+        if !discovered.isEmpty { return discovered }
+        // Some Codex builds use a distinct sidebar identity for otherwise local sessions.
+        let dated = files.compactMap { id, file -> (UUID, Date)? in
+            guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey]),
+                  let modified = values.contentModificationDate else { return nil }
+            return (id, modified)
+        }
+        recentHomeIDs = dated.sorted { $0.1 > $1.1 }.prefix(16).map { $0.0 }
+        nextHomeFallback = now.addingTimeInterval(10)
+        return recentHomeIDs
+    }
+    func invalidateHomeCache() {
+        lastRead = nil
+        overviewCache.removeAll(keepingCapacity: true)
+        nextDiscovery = .distantPast
+        nextHomeFallback = .distantPast
     }
 
     func recentLimits(_ ids: [UUID]) -> [Usage.Window] {
@@ -234,9 +264,17 @@ private final class SessionUsage {
         var streaming: Bool?
         var selected: Usage?
         let decoder = JSONDecoder()
-        for row in data.split(separator: 10).reversed() {
+        let eventMessage = Data("event_msg".utf8)
+        let turnContext = Data("turn_context".utf8)
+        // Stop at the relevant tail records without splitting up to 1 MiB into rows first.
+        var end = data.endIndex
+        while end > data.startIndex {
+            let boundary = data[..<end].lastIndex(of: 10)
+            let start = boundary.map { data.index(after: $0) } ?? data.startIndex
+            let row = data[start..<end]
+            end = boundary ?? data.startIndex
             let candidate = selected == nil ? "event_msg" : "turn_context"
-            guard row.range(of: Data(candidate.utf8)) != nil,
+            guard row.range(of: selected == nil ? eventMessage : turnContext) != nil,
                   let event = try? decoder.decode(RolloutEvent.self, from: Data(row)),
                   event.type == candidate else { continue }
 
@@ -393,7 +431,7 @@ private final class Watcher {
             let json = String(decoding: try encoder.encode(status), as: UTF8.self)
             _ = try await connection.evaluate("window.__codexPrismUpdate?.show(\(json))")
         }
-        try await syncUsage(connection)
+        try await syncUsage(connection, inspectLayout: inspectLayout)
         return try await connection.evaluate("window.__codexPrism.status(\(inspectLayout))") as? [String: Any]
     }
 
@@ -427,8 +465,9 @@ private final class Watcher {
         return result
     }
 
-    private func syncUsage(_ connection: RendererConnection) async throws {
-        let selection = try await connection.evaluate("window.__codexPrism.refresh()") as? String
+    private func syncUsage(_ connection: RendererConnection, inspectLayout: Bool) async throws {
+        let selectionQuery = inspectLayout ? "window.__codexPrism.refresh()" : "window.__codexPrism.currentConversation()"
+        let selection = try await connection.evaluate(selectionQuery) as? String
         if let selection, let id = UUID(uuidString: selection) {
             let current = try usage.read(id)
             let json = try encoder.encode(current)
@@ -437,13 +476,16 @@ private final class Watcher {
             return
         }
 
-        let selected = try await connection.evaluate("window.__codexPrism.homeSessionIds()") as? [String] ?? []
-        let ids = selected.compactMap(UUID.init(uuidString:))
+        let request = try await connection.evaluate("({ ids: window.__codexPrism.homeSessionIds(), refresh: window.__codexPrism.homeRefreshId() })")
+        guard let fields = request as? [String: Any], let selected = fields["ids"] as? [String] else { return }
+        let refresh = fields["refresh"] as? Int ?? 0
+        if refresh != 0 { usage.invalidateHomeCache() }
+        let ids = usage.homeSessionIDs(selected.compactMap(UUID.init(uuidString:)))
         let records = await usage.overview(ids)
         let recentLimits = usage.recentLimits(ids)
         let json = try encoder.encode(HomeSnapshot(records: records, limits: recentLimits))
         let value = String(decoding: json, as: UTF8.self)
-        _ = try await connection.evaluate("window.__codexPrism.updateHome(\(value))")
+        _ = try await connection.evaluate("window.__codexPrism.updateHome(\(value), \(refresh))")
     }
 
     private func targets() async throws -> [URL] {

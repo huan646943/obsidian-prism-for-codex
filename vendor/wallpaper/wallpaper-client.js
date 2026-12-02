@@ -276,11 +276,12 @@
       if (shouldPauseVideo()) {
         videoPausedByRule = true;
         try {
-          if (typeof mediaEl.pause === 'function') mediaEl.pause();
+          if (mediaEl.paused !== true && typeof mediaEl.pause === 'function') mediaEl.pause();
         } catch {}
         return;
       }
       videoPausedByRule = false;
+      if (mediaEl.paused === false) return;
       try {
         if (typeof mediaEl.play === 'function') {
           const p = mediaEl.play();

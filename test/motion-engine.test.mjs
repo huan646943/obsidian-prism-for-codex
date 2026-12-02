@@ -621,6 +621,39 @@ test('motionEngine WeakMap ancestor exclusion cache short-circuits repeated 300H
   }
 });
 
+test('smooth-caret merges pending input and selection work into one frame', () => {
+  const { createSmoothCaretController } = require('../smooth-caret.js');
+  const previous = { document: globalThis.document, requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame };
+  const frames = new Map();
+  let scheduled = 0, cancelled = 0, measurements = 0;
+  Object.assign(globalThis, {
+    document: { querySelectorAll: () => { measurements++; return []; } },
+    requestAnimationFrame: callback => { frames.set(++scheduled, callback); return scheduled; },
+    cancelAnimationFrame: id => { cancelled++; frames.delete(id); },
+  });
+  const caret = createSmoothCaretController({ isDestroyed: () => false, isEnabled: () => true,
+    setAttrIfChanged() {}, runGuardedMut: callback => callback() });
+  try {
+    for (let frame = 0; frame < 60; frame++) {
+      for (let event = 0; event < 6; event++) caret.queue(event === 0, false, event === 1, event === 2);
+      assert.equal(frames.size, 1);
+      const [id, callback] = frames.entries().next().value;
+      frames.delete(id);
+      callback();
+    }
+    assert.deepEqual({ scheduled, cancelled, measurements }, { scheduled: 60, cancelled: 0, measurements: 60 });
+    caret.queue(true);
+    caret.queue(false, true, true);
+    assert.deepEqual({ pending: frames.size, cancelled, measurements }, { pending: 0, cancelled: 1, measurements: 61 });
+    caret.queue(true);
+    caret.teardown();
+    assert.equal(frames.size, 0, 'teardown cancels pending measurement');
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
 test('smooth-caret tracks editor/host scrollTop without floating stale caret and snaps to physical sub-pixels on HiDPI displays', () => {
   require(path.join(ROOT_DIR, 'smooth-caret.js'));
   const smoothCaretMod = globalThis.__agPrismSmoothCaret;

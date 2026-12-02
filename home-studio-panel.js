@@ -228,9 +228,25 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
       }), 10500, restore);
     };
 
+    /* codex-only */
+    let hostRefreshSequence = 0, hostRefresh = null;
+    function refreshHostQuotas() {
+      if (quotaPending) return quotaPending;
+      const id = ++hostRefreshSequence;
+      const pending = withTimeout(() => new Promise(resolve => { hostRefresh = { id, resolve }; }), 5000)
+        .finally(() => {
+          if (hostRefresh?.id === id) hostRefresh = null;
+          if (quotaPending === pending) quotaPending = null;
+          if (!isDestroyed() && activeTab === 'quotas') renderHomePanel();
+        });
+      quotaPending = pending;
+      if (activeTab === 'quotas') renderHomePanel();
+      return pending;
+    }
+    /* end-codex-only */
     const refreshLiveTelemetrySnapshot = (force = false, opts = null) => {
       if (isDestroyed()) return liveQuotaSnap;
-      /* codex-only */if (getHostGreeting) return liveQuotaSnap;/* end-codex-only */
+      /* codex-only */if (getHostGreeting) return force ? refreshHostQuotas() : liveQuotaSnap;/* end-codex-only */
       const win = getWin(), qk = 'quotaContext', chk = (c) => (c && c !== qCtx ? clearQuota(c) : qGen);
       let gen = chk(win.__agPrismMetricsLast?.[qk]);
       if (quotaPending) return quotaPending;
@@ -504,7 +520,7 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
       const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap');
       const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', () => {
         const now = Date.now();
-        if (quotaPending || inCooldown(lastManualRefreshAt, 5000, now)) return;
+        if (quotaPending || (/* codex-only */!getHostGreeting && /* end-codex-only */inCooldown(lastManualRefreshAt, 5000, now))) return;
         lastManualRefreshAt = lastQuotaTabTriggerAt = now;
         void refreshLiveTelemetrySnapshot(true);
       });
@@ -712,7 +728,10 @@ tr|alt ajan|token||giriş|çıkış|Düşük Kota|Azalıyor|Yeterli|Sırada ne v
     /* end-codex-only */
     return {
       scheduleUsageRollupRefresh, refreshUsageRollup, refreshLiveTelemetrySnapshot, syncGreeting, restoreGreetings, parkPanelSeat, unmountPanelSeat, renderHomePanel, flushUsageCacheNow, clearQuota, dispose,
-      /* codex-only */updateHostRollups,/* end-codex-only */
+      /* codex-only */
+      updateHostRollups, getHostRefreshId: () => hostRefresh?.id ?? 0,
+      completeHostRefresh(id) { if (hostRefresh?.id === id && hostRefresh) hostRefresh.resolve(true); },
+      /* end-codex-only */
       wasHero: () => wasHero, getScopeKey: () => curScope,
       getUsageRecordsCount: () => cacheStore?.n() ?? usageRecords.size,
       hasConnectedPanel: () => !!(panelEl && panelEl.isConnected),

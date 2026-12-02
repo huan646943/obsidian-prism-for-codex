@@ -410,6 +410,12 @@
       const width = entry.borderBoxSize[0]?.inlineSize ?? entry.target.offsetWidth;
       frame.style.setProperty(sidebarWidth, `${width}px`);
     });
+    // Tab selection changes the wallpaper backing without resolving or measuring the composer.
+    const workspaceSelection = new MutationObserver(records => {
+      if (records.some(({ target }) => target.closest(
+        '[data-app-shell-tab-strip-controller="right"], [data-app-shell-tab-panel-controller="right"]',
+      ))) syncWorkspace();
+    });
     let answering = false;
     let config = defaults;
     const controls = new Map();
@@ -440,6 +446,10 @@
         document.querySelector('[data-app-shell-frame]') || document.body : null;
       const frameChanged = frame !== next;
       if (frameChanged) {
+        workspaceSelection.disconnect();
+        if (next) workspaceSelection.observe(next, {
+          subtree: true, attributes: true, attributeFilter: ['aria-selected', 'data-tab-id'],
+        });
         frame?.removeAttribute('data-prism-wallpaper-frame');
         frame?.style.removeProperty(sidebarWidth);
         frame = next;

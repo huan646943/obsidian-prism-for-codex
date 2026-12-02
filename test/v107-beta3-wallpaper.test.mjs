@@ -1048,11 +1048,17 @@ test('wallpaper-client.js: 0 innerHTML, 0 :has(), balanced CSS, Browser Hole avo
   assert.equal(videoEl.playsInline, true);
   assert.equal(videoEl.getAttribute('preload'), 'metadata');
   assert.equal(videoEl.paused, false, 'Video should play while visible/focused/home/motion-on');
+  const playCalls = videoEl._playCalls;
+  for (let event = 0; event < 30; event++) env.doc.dispatchEvent('visibilitychange');
+  assert.equal(videoEl._playCalls, playCalls, 'same-state events skip redundant play requests');
 
   // 2) 0fps sleep triggers: document.hidden, win-blur, chat mode, motion=off, browser hole
   env.doc.hidden = true;
   env.doc.dispatchEvent('visibilitychange');
   assert.equal(videoEl.paused, true, 'Video must pause on document.hidden');
+  const pauseCalls = videoEl._pauseCalls;
+  for (let event = 0; event < 30; event++) env.doc.dispatchEvent('visibilitychange');
+  assert.equal(videoEl._pauseCalls, pauseCalls, 'same-state events skip redundant pause requests');
   env.doc.hidden = false;
   env.doc.dispatchEvent('visibilitychange');
   assert.equal(videoEl.paused, false, 'Video must resume when document becomes visible');

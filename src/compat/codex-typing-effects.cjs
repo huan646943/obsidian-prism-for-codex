@@ -29,14 +29,14 @@
     let listeners;
     let composing;
     let commit;
-    let commitFrame;
+    let burstFrame;
     let lastBurst = -Infinity;
     let hue = 0;
     const editorFor = event => event.target.closest?.(editorSelector);
 
     function clear() {
-      if (commitFrame !== undefined) cancelAnimationFrame(commitFrame);
-      commitFrame = composing = commit = undefined;
+      if (burstFrame !== undefined) cancelAnimationFrame(burstFrame);
+      burstFrame = composing = commit = undefined;
       for (const [particle, animation] of active) {
         animation.cancel();
         particle.remove();
@@ -47,11 +47,11 @@
 
     function burst(editor) {
       if (!editor.isConnected || !editor.contains(document.activeElement) || document.hidden || !document.hasFocus() ||
-          reducedMotion.matches || blocked(editor)) return;
+          reducedMotion.matches || composing?.editor === editor) return;
       const now = performance.now();
       const lowPower = economical();
       const maxParticles = lowPower ? 12 : 24;
-      if (now - lastBurst < 45 || active.size >= maxParticles) return;
+      if (now - lastBurst < 45 || active.size >= maxParticles || blocked(editor)) return;
       const selection = document.getSelection();
       if (!selection?.isCollapsed || !selection.rangeCount || !editor.contains(selection.anchorNode)) return;
       const rect = selection.getRangeAt(0).getClientRects()[0];
@@ -115,6 +115,14 @@
       }
     }
 
+    function queueBurst(editor) {
+      if (burstFrame !== undefined) return;
+      burstFrame = requestAnimationFrame(() => {
+        burstFrame = commit = undefined;
+        burst(editor);
+      });
+    }
+
     function sync() {
       if (mode === 'off' || reducedMotion.matches) {
         listeners?.abort();
@@ -134,7 +142,7 @@
           return;
         }
         if (event.inputType !== 'insertText' || event.isComposing || (commit?.editor === editor && commit.data === event.data)) return;
-        burst(editor);
+        queueBurst(editor);
       }, capture);
       document.addEventListener('compositionstart', event => {
         const editor = editorFor(event);
@@ -150,12 +158,8 @@
         // Chromium can deliver an untrusted end event for a trusted IME commit.
         if (!event.isTrusted && (!composing.data || composing.data !== event.data)) return;
         composing = undefined;
-        if (commitFrame !== undefined) cancelAnimationFrame(commitFrame);
         commit = { editor, data: event.data };
-        commitFrame = requestAnimationFrame(() => {
-          commitFrame = commit = undefined;
-          burst(editor);
-        });
+        queueBurst(editor);
       }, capture);
       document.addEventListener('focusout', event => { if (editorFor(event)) clear(); }, capture);
       document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); }, capture);

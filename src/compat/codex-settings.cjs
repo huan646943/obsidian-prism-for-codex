@@ -9,7 +9,9 @@
   const updateText = {
     en: {
       title: 'Prism updates', current: 'Current version', latest: 'Latest version', check: 'Check for updates',
-      install: 'Download and install', automatic: 'Automatically update after Codex quits', notes: 'Release notes',
+      install: 'Download and install', retry: 'Retry installation', automatic: 'Automatic updates', notes: 'Release notes',
+      automaticHint: 'Checks for and downloads updates automatically. Installs them when Codex quits.',
+      unavailable: 'Waiting for the local update service.',
       idle: '', checking: 'Checking for updates…', available: 'An update is available.',
       downloading: 'Downloading and verifying the update…', staged: 'Update ready. Quit Codex to apply it.',
       'staged-paused': 'Update downloaded. Choose Download and install to queue it.',
@@ -19,7 +21,9 @@
     },
     zh: {
       title: 'Prism 更新', current: '当前版本', latest: '最新版本', check: '检查更新',
-      install: '下载并安装', automatic: '退出 Codex 后自动更新', notes: '更新说明',
+      install: '下载并安装', retry: '重试安装', automatic: '自动更新', notes: '更新说明',
+      automaticHint: '自动检查并下载更新，退出 Codex 后安装。',
+      unavailable: '等待本机更新服务连接。',
       idle: '', checking: '正在检查更新…', available: '有新版本可用。',
       downloading: '正在下载并验证更新…', staged: '更新已就绪，正常退出 Codex 后会安装。',
       'staged-paused': '更新已下载。点击「下载并安装」后会在 Codex 退出时安装。',
@@ -28,25 +32,32 @@
       'apply-failed': '更新安装失败，可以重试或前往 GitHub 发布页。',
     },
   };
+  function paintUpdateSwitch(button, on) {
+    button.setAttribute('aria-checked', String(on));
+    button.parentElement.dataset.switchOn = on ? '1' : '0';
+  }
   function showUpdate(about) {
     const card = about?.querySelector('[data-prism-codex-update]');
     if (!card) return;
     const strings = updateText[card.dataset.language];
-    const { current, latest, notes, phase = 'idle', automatic = false, willApply = automatic } = updateState ?? {};
+    const { current = root.__codexPrismVersion, latest, notes, phase = 'unavailable', automatic = false, willApply = automatic } = updateState ?? {};
     card.querySelector('[data-update-version]').textContent = [
       current && strings.current + ' ' + current, latest && strings.latest + ' ' + latest,
     ].filter(Boolean).join(' · ');
-    card.querySelector('[role="status"]').textContent = strings[phase === 'current' ? 'currentResult' : phase === 'staged' && !willApply ? 'staged-paused' : phase] ?? '';
+    const status = card.querySelector('[role="status"]');
+    status.textContent = strings[phase === 'current' ? 'currentResult' : phase === 'staged' && !willApply ? 'staged-paused' : phase] ?? '';
+    status.hidden = !status.textContent;
     card.querySelector('pre').textContent = notes ?? '';
     card.querySelector('details').hidden = !notes;
-    const auto = card.querySelector('input');
+    const auto = card.querySelector('[role="switch"]');
     auto.disabled = !updateState;
-    auto.checked = automatic;
+    paintUpdateSwitch(auto, automatic);
     const busy = phase === 'checking' || phase === 'downloading';
-    card.querySelector('[data-update-action="check"]').disabled = !updateState || busy;
+    card.querySelector('[data-update-action="check"]').disabled = !updateState || busy || phase === 'staged';
     const install = card.querySelector('[data-update-action="install"]');
-    install.hidden = !latest && phase !== 'apply-failed' && phase !== 'staged';
+    install.hidden = phase === 'staged' ? willApply : !latest && phase !== 'apply-failed';
     install.disabled = busy;
+    install.textContent = phase === 'apply-failed' ? strings.retry : strings.install;
   }
   root.__codexPrismUpdate = {
     takeCommands: () => updateCommands.splice(0),
@@ -68,19 +79,25 @@
     card = document.createElement('section');
     card.dataset.prismCodexUpdate = '';
     card.dataset.language = language;
-    card.className = 'ag-cs-settings-card';
+    card.className = 'ag-cs-about-box';
     const title = document.createElement('strong');
     title.textContent = strings.title;
     const version = document.createElement('p');
     version.dataset.updateVersion = '';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
+    const header = document.createElement('div');
+    header.className = 'ag-cs-about-repo-row';
     const actions = document.createElement('div');
-    actions.className = 'ag-cs-seg-group';
+    actions.className = 'ag-cs-about-repo-info';
     for (const action of ['check', 'install']) {
       const control = document.createElement('button');
       control.type = 'button';
-      control.className = 'ag-cs-seg-btn';
+      control.className = 'ag-cs-cfg-btn';
+      if (action === 'install') {
+        control.classList.add('ag-cs-preset-btn');
+        control.dataset.active = '1';
+      }
       control.dataset.updateAction = action;
       control.textContent = strings[action];
       control.addEventListener('click', () => {
@@ -88,20 +105,41 @@
       });
       actions.append(control);
     }
-    const label = document.createElement('label');
-    const toggle = document.createElement('input');
-    toggle.type = 'checkbox';
-    toggle.addEventListener('change', () => {
-      if (updateCommands.length < 8) updateCommands.push(toggle.checked ? 'auto-on' : 'auto-off');
+    header.append(version, actions);
+    const automatic = document.createElement('div');
+    automatic.className = 'ag-cs-about-repo-row';
+    const label = document.createElement('span');
+    label.textContent = strings.automatic;
+    const track = document.createElement('span');
+    track.setAttribute('role', 'group');
+    track.dataset.uiKind = 'switch';
+    const thumb = document.createElement('span');
+    thumb.className = 'ag-cs-switch-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.setAttribute('role', 'switch');
+    toggle.setAttribute('aria-label', strings.automatic);
+    toggle.addEventListener('click', () => {
+      if (updateCommands.length >= 8) return;
+      const on = toggle.getAttribute('aria-checked') !== 'true';
+      updateCommands.push(on ? 'auto-on' : 'auto-off');
+      paintUpdateSwitch(toggle, on);
     });
-    label.append(toggle, ' ' + strings.automatic);
+    track.append(thumb, toggle);
+    automatic.append(label, track);
+    const hint = document.createElement('p');
+    hint.className = 'ag-cs-thought-hint';
+    hint.id = 'prism-codex-auto-update-hint';
+    hint.textContent = strings.automaticHint;
+    toggle.setAttribute('aria-describedby', hint.id);
     const details = document.createElement('details');
     const summary = document.createElement('summary');
     summary.textContent = strings.notes;
     const notes = document.createElement('pre');
     notes.className = 'ag-cs-license-pre';
     details.append(summary, notes);
-    card.append(title, version, actions, label, status, details);
+    card.append(title, header, status, automatic, hint, details);
     about.append(card);
     showUpdate(about);
   }
@@ -291,16 +329,25 @@
       observeEditor(null);
       caret.teardown();
     }, capture);
-    for (const type of ['focusin', 'input', 'selectionchange', 'scroll']) {
-      document.addEventListener(type, event => {
-        if (!caretEnabled()) return;
-        if (type === 'focusin') observeEditor(event.target.closest?.(editorSelector));
-        if (type === 'selectionchange') caret.invalidateSelection();
-        if (type === 'selectionchange' || type === 'scroll' || event.target.closest?.(editorSelector)) {
-          caret.queue(type === 'input', false, type === 'focusin', type === 'scroll');
-        }
-      }, capture);
-    }
+    document.addEventListener('focusin', event => {
+      const editor = event.target.closest?.(editorSelector);
+      if (!editor || !caretEnabled()) return;
+      observeEditor(editor);
+      caret.queue(false, false, true);
+    }, capture);
+    document.addEventListener('input', event => {
+      if (observedEditor?.contains(event.target) && caretEnabled()) caret.queue(true);
+    }, capture);
+    document.addEventListener('selectionchange', () => {
+      if (!observedEditor?.contains(document.activeElement) || !caretEnabled()) return;
+      caret.invalidateSelection();
+      caret.queue(false);
+    }, capture);
+    document.addEventListener('scroll', event => {
+      if (observedEditor && (event.target.contains?.(observedEditor) || observedEditor.contains(event.target)) && caretEnabled()) {
+        caret.queue(false, false, false, true);
+      }
+    }, capture);
     document.addEventListener('click', event => {
       if (get('scrollBottomMotion') !== 'instant' && !reducedMotion.matches && get('motionLevel') !== 'off') return;
       const button = event.target.closest?.('button[class~="group/scroll-to-bottom"]');
@@ -336,7 +383,9 @@
       const [setSmoothCaretTitle, setSmoothCaretDesc] = caretLabels[lang] ||
         ['Theme caret', 'Use a 2 px caret in the focused editor. Codex draws its own caret during composition and completions.'];
       return { ...root.__agCsLocales.getUiStrings(lang), subTabAbout: aboutLabels[lang] ?? aboutLabels.en,
-        subTabBeta: wallpaperLabels[lang] ?? wallpaperLabels.en, setSmoothCaretTitle, setSmoothCaretDesc };
+        subTabBeta: wallpaperLabels[lang] ?? wallpaperLabels.en, setSmoothCaretTitle, setSmoothCaretDesc,
+        ...(lang === 'zh-CN' && { setTelemetryTitle: '底栏缓存与上下文', setTelemetryDesc: '在输入框底栏显示缓存命中率和上下文占用。关闭后恢复 Codex 原生显示。', setEffortSliderTitle: '模型推理滑块样式', setEffortSliderDesc: '美化模型菜单里的原生推理等级滑块，关闭后恢复原生样式。' }),
+        ...(lang === 'en' && { setTelemetryTitle: 'Composer Cache & Context', setTelemetryDesc: 'Show the cache hit rate and context usage beside the model picker.', setEffortSliderTitle: 'Reasoning Slider Style', setEffortSliderDesc: 'Style the native reasoning effort slider inside the model menu.' }) };
     };
     const button = document.createElement('button');
     button.type = 'button';
@@ -517,6 +566,10 @@
       for (const row of mountPoint.querySelectorAll('[data-ag-cs-row]')) {
         if (!visibleSetting(row.dataset.agCsRow)) row.remove();
       }
+      for (const [name, group] of [['telemetryModule', 'appearance'], ['effortSliderModule', 'interaction']]) {
+        const row = mountPoint.querySelector(`[data-ag-cs-group="modules"] [data-ag-cs-row="${name}"]`);
+        if (row) mountPoint.querySelector(`[data-ag-cs-group="${group}"] .ag-cs-settings-card`)?.append(row);
+      }
       mountPoint.querySelector('[data-testid="prism-suggester-slot"]')?.remove();
       const wallpaperGroup = mountPoint.querySelector('[data-ag-cs-group="beta"]');
       wallpaperGroup?.querySelector('.ag-cs-settings-subhead')?.remove();
@@ -594,8 +647,10 @@
       }
       button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail));
     }
+    const sidebarRunning = root.__codexPrismCreateSidebarRunning();
     function sync() {
       const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
+      sidebarRunning.sync(sidebar);
       syncSettingsEntry(sidebar);
       if (sidebar && !dialog.isConnected) document.body?.append(dialog);
       syncNavigation(sidebar);
@@ -676,6 +731,7 @@
         wallpaper.destroy();
         root.removeEventListener('storage', storage);
         settingsThemeObserver.disconnect();
+        sidebarRunning.sync(null);
         listeners.abort();
         typingEffects.destroy();
         observeEditor(null);

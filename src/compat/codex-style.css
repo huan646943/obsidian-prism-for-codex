@@ -11,6 +11,10 @@ html[data-prism-codex="obsidian"] {
   --prism-menu-sheen: linear-gradient(#b6ceff0c, #ffffff03 22%, transparent 52%);
   --prism-diff-surface: #0a0b0eeb;
   --prism-composer-shadow: 0 1px 2px #00000070, 0 8px 20px -6px #0000007a, 0 20px 44px -14px #0000009e;
+  --prism-run-core: #0f131d;
+  --prism-run-dot: #dceeff;
+  --prism-run-ring: conic-gradient(#1b49b2, #3186ff 150deg, #5cc6fc 232deg, #9b72cb 276deg,
+    #ea4335 308deg, #fbbc04 334deg, #eaf4ff 350deg, #1b49b2);
 }
 html[data-prism-codex="warm"] {
   --prism-base: #141413; --prism-content: #141413; --prism-side: #10100f; --prism-card: #1b1a18;
@@ -21,6 +25,9 @@ html[data-prism-codex="warm"] {
   --prism-menu-sheen: linear-gradient(#f0b48c0e, #fff8ec03 24%, transparent 52%);
   --prism-diff-surface: #171614;
   --prism-composer-shadow: 0 1px 2px #00000070, 0 10px 28px -6px #00000080;
+  --prism-run-core: #191715;
+  --prism-run-dot: #fce8dc;
+  --prism-run-ring: conic-gradient(#8c3f27, #d97757 150deg, #f0a37e 240deg, #f6bd60 315deg, #fff3ea 348deg, #8c3f27);
 }
 html[data-prism-codex="crystal"] {
   --prism-base: #f4f7fb; --prism-content: #f4f7fb; --prism-side: #e8eef6; --prism-card: #fff;
@@ -29,6 +36,11 @@ html[data-prism-codex="crystal"] {
   --ag-cs-ripple-ink: #556682; --ag-cs-ripple-wave: #2563eb;
   --prism-menu-bg: #fcfdfff9;
   --prism-composer-shadow: 0 1px 3px #0f172a0f, 0 10px 28px -6px #1e3a8a1a, 0 0 0 1px #0f172a14;
+  --prism-run-core: #fff;
+  --prism-run-dot: #2563eb;
+  --prism-run-ring: conic-gradient(#2563eb, #7c3aed 108deg, #ea4335 212deg, #d97706 304deg, #2563eb);
+  --prism-run-bar: linear-gradient(#d97706, #ea4335 28%, #7c3aed 62%, #2563eb);
+  --prism-run-wash: linear-gradient(90deg, #d9770616, #7c3aed09 55%, transparent);
 }
 html[data-prism-codex="alabaster"] {
   --prism-base: #f6f4ee; --prism-content: #f6f4ee; --prism-side: #ebe6dc; --prism-card: #fff;
@@ -37,6 +49,11 @@ html[data-prism-codex="alabaster"] {
   --ag-cs-ripple-ink: #665c4e; --ag-cs-ripple-wave: #c25934;
   --prism-menu-bg: #fdfbf7f9;
   --prism-composer-shadow: 0 1px 3px #2a20140f, 0 10px 26px -6px #4434201a, 0 0 0 1px #2a201413;
+  --prism-run-core: #fff;
+  --prism-run-dot: #c25934;
+  --prism-run-ring: conic-gradient(#c25934, #ea580c 120deg, #d97706 245deg, #9a3412 325deg, #c25934);
+  --prism-run-bar: linear-gradient(#d97706, #c25934 55%, #9a3412);
+  --prism-run-wash: linear-gradient(90deg, #c2593413, #d9770608 55%, transparent);
 }
 html[data-prism-codex] {
   --ag-cs-mono-stack: var(--editor-font-family, 'Google Sans Code', 'Cascadia Code', Consolas, ui-monospace, monospace);
@@ -79,70 +96,62 @@ html[data-prism-codex] [data-prism-codex-surface] {
   --color-token-text-tertiary: var(--prism-muted);
   color: var(--prism-ink);
 }
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-selected="true"] {
-  position: relative;
-  background-color: var(--prism-pill);
-  background-image: radial-gradient(58% 130% at 0 50%, color-mix(in srgb, var(--prism-accent) 13%, transparent), transparent 68%);
-  box-shadow: inset 0 1px 0 #ffffff14, inset 0 0 0 1px var(--prism-edge);
-  border-radius: 8px;
+html[data-prism-codex][data-prism-codex-sidebar="true"] {
+  & [data-app-action-sidebar-thread-selected="true"] {
+    position: relative;
+    background-color: var(--prism-pill);
+    background-image: radial-gradient(58% 130% at 0 50%, color-mix(in srgb, var(--prism-accent) 13%, transparent), transparent 68%);
+    box-shadow: inset 0 1px 0 #ffffff14, inset 0 0 0 1px var(--prism-edge);
+    border-radius: 8px;
+    &::after {
+      content: ""; position: absolute; inset: 6px auto 6px 4px; width: 2.5px;
+      border-radius: 999px; pointer-events: none;
+      background: linear-gradient(#d9edff, var(--prism-accent) 48%, #4285f4);
+      box-shadow: 0 0 7px color-mix(in srgb, var(--prism-accent) 78%, transparent);
+    }
+  }
+  &:is([data-prism-codex="crystal"], [data-prism-codex="alabaster"]) [data-app-action-sidebar-thread-selected="true"] {
+    background-image: radial-gradient(54% 130% at 0 50%, color-mix(in srgb, var(--prism-accent) 8%, transparent), transparent 66%);
+    &::after {
+      background: linear-gradient(color-mix(in srgb, var(--prism-accent) 45%, white), var(--prism-accent));
+      box-shadow: 0 0 6px color-mix(in srgb, var(--prism-accent) 36%, transparent);
+    }
+    &[data-prism-codex-selected-running] {
+      background-image: radial-gradient(54% 130% at 0 50%, color-mix(in srgb, var(--prism-accent) 9%, transparent), transparent 66%), var(--prism-run-wash);
+      box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--prism-edge), 0 3px 10px -4px #0f172a24;
+      &::after { background: var(--prism-run-bar); }
+    }
+  }
+
+  /* Reuse Codex's Working indicator. */
+  & [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
+    width: 16px; height: 16px; flex: 0 0 16px;
+    display: inline-grid; place-items: center; position: relative;
+    border-radius: 50%; isolation: isolate; overflow: hidden;
+    background: var(--prism-run-core); box-shadow: 0 0 7px color-mix(in srgb, var(--prism-accent) 32%, transparent);
+    animation: none !important;
+    &::before, &::after {
+      content: ""; position: absolute; border-radius: inherit; pointer-events: none;
+    }
+    &::before {
+      inset: -38%; background: var(--prism-run-ring);
+      animation: ag-cs-orbit-spin 2.4s linear infinite;
+    }
+    &::after { inset: 1.75px; z-index: 1; background: var(--prism-run-core); }
+    & > svg {
+      position: relative; z-index: 2; width: 4px; height: 4px; border-radius: 50%;
+      background: var(--prism-run-dot); box-shadow: 0 0 5px var(--prism-run-dot);
+      animation: prism-sidebar-state-breathe 2.2s ease-in-out infinite;
+    }
+    & > svg > * { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      &::before, & > svg { animation: none; }
+    }
+  }
 }
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-selected="true"]::after {
-  content: ""; position: absolute; inset: 6px auto 6px 4px; width: 2.5px;
-  border-radius: 999px; pointer-events: none;
-  background: linear-gradient(#d9edff, var(--prism-accent) 48%, #4285f4);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--prism-accent) 78%, transparent);
-}
-/* Reuse Codex’s Working indicator. */
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
-  --prism-run-core: #0f131d;
-  --prism-run-dot: #dceeff;
-  --prism-run-ring: conic-gradient(#1b49b2, #3186ff 150deg, #5cc6fc 232deg, #9b72cb 276deg,
-    #ea4335 308deg, #fbbc04 334deg, #eaf4ff 350deg, #1b49b2);
-  width: 16px; height: 16px; flex: 0 0 16px;
-  display: inline-grid; place-items: center; position: relative;
-  border-radius: 50%; isolation: isolate; overflow: hidden;
-  background: var(--prism-run-core); box-shadow: 0 0 7px color-mix(in srgb, var(--prism-accent) 32%, transparent);
-  animation: none !important;
-}
-html[data-prism-codex="warm"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
-  --prism-run-core: #191715;
-  --prism-run-dot: #fce8dc;
-  --prism-run-ring: conic-gradient(#8c3f27, #d97757 150deg, #f0a37e 240deg, #f6bd60 315deg, #fff3ea 348deg, #8c3f27);
-}
-html[data-prism-codex="crystal"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
-  --prism-run-core: #fff;
-  --prism-run-dot: #2563eb;
-  --prism-run-ring: conic-gradient(#2563eb, #7c3aed 108deg, #ea4335 212deg, #d97706 304deg, #2563eb);
-}
-html[data-prism-codex="alabaster"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
-  --prism-run-core: #fff;
-  --prism-run-dot: #c25934;
-  --prism-run-ring: conic-gradient(#c25934, #ea580c 120deg, #d97706 245deg, #9a3412 325deg, #c25934);
-}
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::before,
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::after {
-  content: ""; position: absolute; border-radius: inherit; pointer-events: none;
-}
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::before {
-  inset: -38%; background: var(--prism-run-ring);
-  animation: ag-cs-orbit-spin 2.4s linear infinite;
-}
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::after {
-  inset: 1.75px; z-index: 1; background: var(--prism-run-core);
-}
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] > svg {
-  position: relative; z-index: 2; width: 4px; height: 4px; border-radius: 50%;
-  background: var(--prism-run-dot); box-shadow: 0 0 5px var(--prism-run-dot);
-  animation: prism-sidebar-state-breathe 2.2s ease-in-out infinite;
-}
-html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] > svg > * { display: none; }
 @keyframes prism-sidebar-state-breathe {
   0%, 100% { transform: scale(.82); opacity: .78; }
   50% { transform: scale(1.16); opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::before,
-  html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] > svg { animation: none; }
 }
 html[data-prism-codex] [data-user-message-bubble] { --color-text-user-message: var(--prism-ink); background: var(--prism-bubble); color: var(--prism-ink); }
 [data-ag-prism-wallpaper=on][data-prism-codex] [data-user-message-bubble] {
@@ -623,10 +632,10 @@ html[data-prism-codex-caret-tint="true"] [data-prism-codex-composer] [contentedi
   caret-color: transparent;
 }
 @keyframes prism-caret-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-/* Remove the redundant visual rail without changing the editor's scrolling behavior. */
 [data-prism-codex-composer] :is([data-composer-input], [data-composer-input-layout]) {
   scrollbar-width: none;
 }
+[data-prism-codex-composer] [data-composer-input-layout].vertical-scroll-fade-mask { mask-image: none; }
 :where([data-prism-codex-composer-style=true] [data-composer-body] [contenteditable=true]) p[data-empty-paragraph][data-placeholder]::before {
   content: var(--prism-studio-placeholder, attr(data-placeholder));
   color: var(--prism-muted); opacity: 1;
