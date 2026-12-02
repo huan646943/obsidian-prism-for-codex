@@ -417,6 +417,9 @@
         if (!visibleSetting(row.dataset.agCsRow)) row.remove();
       }
       mountPoint.querySelector('[data-testid="prism-suggester-slot"]')?.remove();
+      const wallpaperGroup = mountPoint.querySelector('[data-ag-cs-group="beta"]');
+      wallpaperGroup?.querySelector('.ag-cs-settings-subhead')?.remove();
+      wallpaperGroup?.querySelector('[data-testid="prism-beta-notice"]')?.remove();
       for (const card of mountPoint.querySelectorAll('.ag-cs-settings-card:empty')) card.remove();
       const about = mountPoint.querySelector('[data-ag-cs-about]');
       for (const child of about?.children ? [...about.children] : []) {

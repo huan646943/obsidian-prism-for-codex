@@ -1126,24 +1126,24 @@ test('wallpaper-client.js: 0 innerHTML, 0 :has(), balanced CSS, Browser Hole avo
   assert.equal(env.winListeners.get('focus')?.size || 0, 0);
 });
 
-// ── 5. Five-Locale Settings UI & settings-panel.js Minimal Slot Integration ──
+// ── 5. Localized Settings UI & settings-panel.js Slot Integration ──
 
-test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti-translation, and settings-panel.js appearance slot wiring', async () => {
+test('wallpaper-settings-ui.js: 0 innerHTML, 9 locales + yue migration, 5+1 anti-translation, and settings-panel.js appearance slot wiring', async () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-settings-ui.js'), 'utf8');
   assert.equal(/\.innerHTML\s*=/.test(uiSrc), false, 'wallpaper-settings-ui.js must have 0 innerHTML assignments');
 
-  // Verify 8 locale packs exist, mark Beta explicitly, and have distinct titles
-  const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
+  const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
   const titles = new Set();
   for (const loc of locales) {
     const pack = wallpaperSettingsUiMod.WALLPAPER_I18N[loc];
     assert.ok(pack, `Locale pack ${loc} must exist`);
     assert.ok(pack.title && pack.pickBtn && pack.opacityLabel && pack.errUnsupportedExt);
-    assert.ok(pack.title.includes('(Beta)'), `Locale ${loc} wallpaper title must clearly show (Beta)`);
-    assert.ok(/Beta/i.test(pack.desc), `Locale ${loc} wallpaper description must clearly mention Beta`);
+    for (const key of ['title', 'desc', 'enableLabel', 'stIdle', 'stActiveImg', 'stActiveVid']) {
+      assert.doesNotMatch(pack[key], /\bBeta\b/i, `Locale ${loc} must omit Beta from ${key}`);
+    }
     titles.add(pack.title);
   }
-  assert.equal(titles.size, 8, 'All 8 locales must provide distinct localized titles');
+  assert.equal(titles.size, locales.length, 'All locales must provide distinct localized titles');
 
   const env = createDomSandbox();
   const rpcLog = [];

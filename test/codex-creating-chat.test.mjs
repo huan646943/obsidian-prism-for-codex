@@ -2172,7 +2172,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
     await openWallpaper();
     assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="beta"]').textContent.trim()`), '壁纸');
-    assert.match(await evaluate(`document.querySelector('[data-testid="prism-wallpaper-card"] .ag-prism-wp-title').textContent`), /动态背景壁纸 \(Beta\)$/);
+    assert.equal(await evaluate(`document.querySelector('[data-testid="prism-wallpaper-card"] .ag-prism-wp-title').textContent`),
+      '自定义静态 / 动态背景壁纸');
+    assert.equal(await evaluate(`document.querySelector('[data-ag-cs-group="beta"]')
+      .querySelector('.ag-cs-settings-subhead, [data-testid="prism-beta-notice"]') === null`), true,
+      'the wallpaper section has no Beta heading or experimental notice');
+    assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '未启用壁纸（零资源占用）。');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('[data-testid="prism-wallpaper-card"]');
@@ -2426,7 +2431,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         await openWallpaper();
         await clickWallpaper('pause-blur-off');
         await waitFor(`(${pauseOff}).getAttribute('aria-pressed') === 'true'`, 'the switch turns off');
-        assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '已启用动态视频壁纸（Beta）。');
+        assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '已启用动态视频壁纸。');
         await closeSettings();
         await evaluate("dispatchEvent(new Event('blur'))");
         await expectVideoFrames('turning off pause on blur lets a visible unfocused window keep playing');
