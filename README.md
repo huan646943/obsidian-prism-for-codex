@@ -8,11 +8,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/hero.webp" width="100%" alt="首页从白昼冷晶过渡到 Obsidian 深空" />
+<img src="assets/codex/showcase/showcase.webp" width="100%" alt="四套主题、动态壁纸、打字光标和用量连成一条演示" />
 
 </div>
 
-首页 Studio。白昼冷晶过渡到 Obsidian 深空，统计卡、活跃度和像素宠物跟着主题走。
+一条演示走完这些效果：四套主题的首页、浅色对话、点击波纹、两条动态壁纸、四种打字光标，最后用量从蓝色变成黄色。
 
 ## 主题
 

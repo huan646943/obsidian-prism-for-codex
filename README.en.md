@@ -8,11 +8,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/hero.webp" width="100%" alt="Home screen moving from Daylight Crystal to Obsidian" />
+<img src="assets/codex/showcase/showcase.webp" width="100%" alt="One reel of the four themes, wallpapers, typing cursors, and usage" />
 
 </div>
 
-The Studio home. Daylight Crystal eases into Obsidian, and the stats, activity grid, and pixel pets follow the theme.
+One reel: the four home themes, a light conversation, the click ripple, both wallpapers, the four typing cursors, then usage turning from blue to yellow.
 
 ## Themes
 
