@@ -44,7 +44,7 @@ html[data-prism-codex] {
   --prism-ambient-left: radial-gradient(55% 100% at 17% 100%, color-mix(in srgb, var(--prism-accent) calc(var(--prism-ambient-intensity, 100%) * .26), transparent), transparent 72%);
   --prism-ambient-right: radial-gradient(55% 100% at 82% 100%, color-mix(in srgb, #17a99b35 var(--prism-ambient-intensity, 100%), transparent), transparent 70%);
 }
-/* Native macOS chrome supplies its own translucent window fill and corner backing. */
+/* macOS paints its own chrome. */
 html[data-prism-codex]:not([data-codex-os="darwin"][data-codex-window-chrome="native"]) {
   background-color: var(--prism-content);
 }
@@ -92,7 +92,7 @@ html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar
   background: linear-gradient(#d9edff, var(--prism-accent) 48%, #4285f4);
   box-shadow: 0 0 7px color-mix(in srgb, var(--prism-accent) 78%, transparent);
 }
-/* Reuse each row's native Working indicator and Prism's orbit and breathing dot. */
+/* Reuse Codex’s Working indicator. */
 html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] {
   --prism-run-core: #0f131d;
   --prism-run-dot: #dceeff;
@@ -144,13 +144,18 @@ html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar
   html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator]::before,
   html[data-prism-codex][data-prism-codex-sidebar="true"] [data-app-action-sidebar-thread-row] [role="status"] [data-loading-indicator] > svg { animation: none; }
 }
-html[data-prism-codex] [data-user-message-bubble] { background: var(--prism-bubble); color: var(--prism-ink); }
-html[data-prism-codex] [data-turn-response] { line-height: 1.7; }
+html[data-prism-codex] [data-user-message-bubble] { --color-text-user-message: var(--prism-ink); background: var(--prism-bubble); color: var(--prism-ink); }
+[data-ag-prism-wallpaper=on][data-prism-codex] [data-user-message-bubble] {
+  background: color-mix(in srgb, var(--prism-bubble) 80%, transparent);
+}
+[data-ag-cs-theme=dark][data-ag-prism-wallpaper=on] [data-user-message-bubble] {
+  --prism-bubble: color-mix(in srgb, var(--prism-content), var(--prism-ink) 8%);
+}
+html[data-prism-codex] [data-turn-response] { --color-text: var(--prism-ink); line-height: 1.7; }
 html[data-prism-codex] [data-turn-response] pre {
   background: var(--prism-card); font-family: var(--ag-cs-mono-stack);
   box-shadow: 0 0 0 1px var(--prism-edge);
 }
-/* The native home surface is the body. In conversations the shell normally paints behind it. */
 html[data-prism-codex][data-prism-codex-composer-style="true"] [data-codex-composer-root]
   [data-composer-surface-overflow]:not([data-composer-utility-bar-variant="home"], [data-composer-drag-active]) {
   background: transparent; box-shadow: none; backdrop-filter: none;
@@ -166,7 +171,7 @@ html[data-prism-codex] [data-prism-codex-composer]:not([data-composer-drag-activ
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prism-accent) 27%, var(--prism-edge)), var(--prism-composer-shadow);
   backdrop-filter: blur(20px) saturate(132%);
 }
-html[data-prism-codex] [data-prism-codex-composer] [role="textbox"] { color: var(--prism-ink); }
+[data-prism-codex-composer-style=true] [data-composer-body] [role=textbox] { color: var(--prism-ink); }
 [data-prism-codex-composer-shell] { overflow: visible; }
 [data-prism-codex-surface] > .ag-cs-ripple-host {
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
@@ -623,9 +628,9 @@ html[data-prism-codex-caret-tint="true"] [data-prism-codex-composer] [contentedi
 [data-prism-codex-composer] :is([data-composer-input], [data-composer-input-layout]) {
   scrollbar-width: none;
 }
-/* Match the native placeholder while leaving its inline-completion guard in control. */
-:where([data-prism-codex-composer] [contenteditable="true"]) p[data-empty-paragraph][data-placeholder]::before {
+:where([data-prism-codex-composer-style=true] [data-composer-body] [contenteditable=true]) p[data-empty-paragraph][data-placeholder]::before {
   content: var(--prism-studio-placeholder, attr(data-placeholder));
+  color: var(--prism-muted); opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
   html[data-ag-cs-motion="subtle"] #prism-codex-settings[open] { animation: prism-settings-appear .12s ease-out; }

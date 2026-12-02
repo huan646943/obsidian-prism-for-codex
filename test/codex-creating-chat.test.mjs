@@ -497,8 +497,101 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate("window.rendererErrors = []; window.addEventListener('error', event => rendererErrors.push(event.message))");
   await mountBundle();
   assert.equal(await evaluate('Boolean(window.__codexPrism)'), true, JSON.stringify(await evaluate('rendererErrors')));
-  assert.deepEqual(await evaluate('window.__agPrismWallpaper.bridge.getConfig().then(({config}) => [config.fullWindow, config.pauseOnBlur])'),
-    [true, true], 'a fresh profile enables both full-window appearance and pause on blur');
+  await t.test('messages and composer placeholders stay readable across palettes', async () => {
+    const samples = await evaluate(`(() => {
+      const iframe = document.createElement('iframe');
+      iframe.hidden = true;
+      document.body.append(iframe);
+      const doc = iframe.contentDocument;
+      const style = doc.createElement('style');
+      style.textContent = ${JSON.stringify(css)} + \`
+        html { --color-text-user-message: #fff; --color-text: #fff; }
+        [data-markdown-text-style] { color: var(--color-text); }
+        [data-markdown-text-tone="user-message"] { color: var(--color-text-user-message); }
+        .native-placeholder::before { color: #ffffff80; opacity: .5; }
+      \`;
+      doc.head.append(style);
+      const bubble = doc.createElement('div');
+      bubble.setAttribute('data-user-message-bubble', '');
+      const markdown = doc.createElement('div');
+      markdown.setAttribute('data-markdown-text-tone', 'user-message');
+      bubble.append(markdown);
+      const response = doc.createElement('section');
+      response.setAttribute('data-turn-response', '');
+      const assistant = doc.createElement('div');
+      assistant.setAttribute('data-markdown-text-style', 'prose');
+      response.append(assistant);
+      const composer = doc.createElement('div');
+      composer.setAttribute('data-composer-body', '');
+      const editor = doc.createElement('div');
+      editor.setAttribute('contenteditable', 'true');
+      editor.setAttribute('role', 'textbox');
+      const placeholder = doc.createElement('p');
+      placeholder.className = 'native-placeholder';
+      placeholder.setAttribute('data-empty-paragraph', '');
+      placeholder.setAttribute('data-placeholder', 'Describe a task');
+      editor.append(placeholder);
+      composer.append(editor);
+      doc.body.append(bubble, response, composer);
+      doc.documentElement.dataset.prismCodexComposerStyle = 'true';
+      const computed = (el, pseudo) => iframe.contentWindow.getComputedStyle(el, pseudo);
+      const ctx = doc.createElement('canvas').getContext('2d');
+      const brightness = (color, backdrop = 'white') => {
+        ctx.clearRect(0, 0, 1, 1);
+        for (const fill of [backdrop, color]) {
+          ctx.fillStyle = fill;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        const linear = n => n / 255 <= .04045 ? n / 255 / 12.92 : ((n / 255 + .055) / 1.055) ** 2.4;
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+        return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+      };
+      const ratio = (fg, bg) => (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+      const results = [];
+      for (const theme of ['crystal', 'alabaster', 'obsidian', 'warm']) {
+        doc.documentElement.dataset.prismCodex = theme;
+        doc.documentElement.dataset.agCsTheme = ['crystal', 'alabaster'].includes(theme) ? 'light' : 'dark';
+        const base = computed(bubble).getPropertyValue('--prism-content').trim();
+        const card = computed(bubble).getPropertyValue('--prism-card').trim();
+        const hint = computed(placeholder, '::before');
+        results.push({ scene: theme + ' assistant', contrast: ratio(brightness(computed(assistant).color), brightness(base)) });
+        results.push({ scene: theme + ' composer', contrast: ratio(brightness(computed(editor).color), brightness(card)) });
+        results.push({ scene: theme + ' placeholder', contrast: ratio(brightness(hint.color, card), brightness(card)), opacity: hint.opacity });
+        const fg = brightness(computed(markdown).color);
+        doc.documentElement.dataset.agPrismWallpaper = 'off';
+        const normalBubble = computed(bubble).backgroundColor;
+        results.push({ scene: theme + ' user message without wallpaper', contrast: ratio(fg, brightness(normalBubble, base)) });
+        doc.documentElement.dataset.agPrismWallpaper = 'on';
+        const wallpaperBubble = computed(bubble).backgroundColor;
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = wallpaperBubble;
+        ctx.fillRect(0, 0, 1, 1);
+        const wallpaperAlpha = ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+        for (const backdrop of ['black', 'white']) {
+          results.push({
+            scene: theme + ' user message over ' + backdrop,
+            contrast: ratio(fg, brightness(wallpaperBubble, backdrop)),
+            wallpaperAlpha,
+          });
+        }
+        doc.documentElement.dataset.agPrismWallpaper = 'off';
+      }
+      iframe.remove();
+      return results;
+    })()`);
+    for (const { scene, contrast, opacity, wallpaperAlpha } of samples) {
+      assert.ok(contrast >= 4.5, `${scene}: contrast ${contrast.toFixed(2)}`);
+      if (opacity !== undefined) assert.equal(opacity, '1', `${scene} has no additional alpha reduction`);
+      if (wallpaperAlpha !== undefined) {
+        assert.ok(Math.abs(wallpaperAlpha - .8) <= 1 / 255, `${scene}: bubble alpha ${wallpaperAlpha}`);
+      }
+    }
+  });
+  const wallpaperDefaults = `window.__agPrismWallpaper.bridge.getConfig().then(({config}) => [
+    config.opacity, config.blurPx, config.dimOverlay, config.convOverlay, config.fullWindow, config.pauseOnBlur
+  ])`;
+  assert.deepEqual(await evaluate(wallpaperDefaults), [.48, 3, .15, .35, true, true],
+    'a fresh profile uses the Codex wallpaper defaults');
   await evaluate('fixture.scene("waiting-without-composer")');
   await delay(110);
   await evaluate('fixture.scene("waiting")');
@@ -1119,8 +1212,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     creditsGrid: false, attribution: true, licenseText: true, licenseOpen: false,
   });
   const licenseSummary = `document.querySelector('.ag-cs-about-license summary')`;
-  await evaluate(`(${licenseSummary}).scrollIntoView({block:'center'})`);
-  await click(licenseSummary);
+  await evaluate(`(${licenseSummary}).click()`);
   assert.equal(await evaluate(`document.querySelector('.ag-cs-about-license').open`), true);
   await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
   if (process.env.PRISM_TEST_SETTINGS_VISUAL_PREFIX) {
@@ -1143,6 +1235,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     if (process.env.PRISM_TEST_SETTINGS_VISUAL_BASELINE) return;
     assert.notEqual(descriptions[0], descriptions[1], 'the open dialog updates theme-dependent descriptions immediately');
   }
+  assert.equal(await evaluate(`JSON.parse(
+    (${dialog}).querySelector('[data-ag-cs-key="targetFps"][aria-pressed="true"]').dataset.agCsVal)`),
+    '120', 'new Codex profiles start with the 120 fps motion setting');
+  await evaluate(`(${dialog}).querySelector('[data-ag-cs-preset="ultra"]').click()`);
   const readSelection = `(() => {
     const area = (${dialog});
     const pixel = document.createElement('canvas').getContext('2d');
@@ -2070,6 +2166,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
   assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).typingEffects'), 'glow',
     'reset restores the default glow setting');
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).targetFps'), '120',
+    'reset restores the Codex motion frame rate default');
   const importConfig = patch => evaluate(`(() => {
     const file = new File([${JSON.stringify(JSON.stringify(patch))}], "settings.json", {type:"application/json"});
     const data = new DataTransfer();
@@ -2303,7 +2401,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const topEdge = wallpaper + ' .prism-wallpaper-edge[data-edge="top"]';
     const leftEdge = wallpaper + ' .prism-wallpaper-edge[data-edge="left"]';
     assert.equal(await mediaCSS('filter'), 'none');
-    assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'blur(4px)');
+    assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'blur(3px)');
     assert.equal(await cssValue(topEdge, 'pointer-events'), 'none');
     for (const [setting, value] of [['opacity', 0.85], ['blur', 0], ['dim', 0], ['conv-overlay', 0.65]]) {
       await setWallpaperSlider(setting, value);
@@ -2401,7 +2499,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await openWallpaper();
     await setWallpaperSlider('blur', 4);
     await waitFor(`getComputedStyle(document.querySelector('${leftEdge}')).backdropFilter === 'blur(10px)'`,
-      'side-panel wallpaper softens more strongly at the default slider value');
+      'side-panel wallpaper softens more strongly than the top edge at the same slider value');
     assert.equal(await cssValue(topEdge, 'backdrop-filter'), 'blur(4px)');
     await closeSettings();
     assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgba(0, 0, 0, 0)',
@@ -2667,8 +2765,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await toggleFullWindow();
   await waitFor(`!${fullWindow}`, 'full-window appearance stays independently reversible');
   await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
-  await waitFor(`${fullWindow} && window.__agPrismWallpaper.bridge.getConfig().then(({config}) => config.fullWindow && config.pauseOnBlur)`,
-    'restoring defaults enables both switches even after they were turned off');
+  await waitFor(`${fullWindow} && (${wallpaperDefaults}).then(values => values.join(',') === '0.48,3,0.15,0.35,true,true')`,
+    'reset restores the wallpaper sliders and both default switches');
   await closeSettings();
   await evaluate('localStorage.setItem("prism-for-codex.settings", "bad-json"); localStorage.setItem("prism-for-codex.palette", "alabaster")');
   await send('Page.reload');

@@ -107,7 +107,7 @@
   function create({ onChange, onOpen, isWarning, editorSelector }) {
     const panel = root.__agPrismSettingsPanel;
     const wallpaper = root.__codexPrismWallpaper.create();
-    const defaults = { ...panel.getDefaultSettingsPatch(), typingEffects: 'glow' };
+    const defaults = { ...panel.getDefaultSettingsPatch(), targetFps: '120', typingEffects: 'glow' };
     const i18n = root.__agCsI18nCore;
     let config = { ...defaults, ...validated({ ...stored }) };
     const get = name => config[name];
@@ -516,7 +516,10 @@
       if (!event.target.closest('[data-ag-cs-cfg-action="reset"]')) return;
       queueMicrotask(() => {
         void wallpaper.reset();
-        if (get('typingEffects') !== defaults.typingEffects) applyBatch({ typingEffects: defaults.typingEffects });
+        const { targetFps, typingEffects } = defaults;
+        if (get('targetFps') !== targetFps || get('typingEffects') !== typingEffects) {
+          applyBatch({ targetFps, typingEffects });
+        }
       });
     }, true);
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
