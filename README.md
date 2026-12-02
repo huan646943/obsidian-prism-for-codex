@@ -74,8 +74,8 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 点开输入框旁的上下文圆环。下面是 Obsidian 深空下的同一张卡：刚开始水位是蓝色，快满时变成黄色，瓶子和进度条一起拉到顶。5 小时和每周配额、缓存命中也在这张卡上。宿主没有给出的数字显示为破折号。
 
 <p align="center">
-  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="上下文刚开始，水位是蓝色" />
-  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="上下文快满，水位变成黄色" />
+  <img src="assets/codex/showcase/context-low.png" width="48%" alt="上下文刚开始，水位是蓝色" />
+  <img src="assets/codex/showcase/context-high.png" width="48%" alt="上下文快满，水位变成黄色" />
 </p>
 
 ## macOS 安装

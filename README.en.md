@@ -74,8 +74,8 @@ In a conversation the wallpaper stays behind the messages and the composer, and 
 The context ring beside the composer opens this card. Both shots are Obsidian: the liquid starts blue, and turns yellow when the window is nearly full, with the vial and the bar filled to the top. The 5-hour and weekly quotas and the cache hit rate stay on the same card. Values the host does not provide appear as a dash.
 
 <p align="center">
-  <img src="assets/codex/showcase/context-card.jpg" width="48%" alt="Context card while usage is low, with blue liquid" />
-  <img src="assets/codex/showcase/context-full.jpg" width="48%" alt="Context card when nearly full, with yellow liquid" />
+  <img src="assets/codex/showcase/context-low.png" width="48%" alt="Context card while usage is low, with blue liquid" />
+  <img src="assets/codex/showcase/context-high.png" width="48%" alt="Context card when nearly full, with yellow liquid" />
 </p>
 
 ## Build and install
