@@ -8,7 +8,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
+<img src="assets/codex/showcase/hero.webp" width="100%" alt="首页从白昼冷晶过渡到 Obsidian 深空" />
+
 </div>
+
+首页 Studio。白昼冷晶过渡到 Obsidian 深空，统计卡、活跃度和像素宠物跟着主题走。
 
 ## 主题
 
