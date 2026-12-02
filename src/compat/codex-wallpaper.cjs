@@ -31,15 +31,15 @@
     tr: ['Görselden renk al', 'Tüm pencereyi kapla'],
   };
   const scopeDescriptions = {
-    en: 'Extend the current appearance into the sidebar and title bar.',
-    'zh-CN': '让当前外观延伸到侧栏和标题栏。',
-    'zh-TW': '讓目前的外觀延伸到側欄和標題列。',
-    ja: '現在の外観をサイドバーとタイトルバーにも適用します。',
-    ko: '현재 테마를 사이드바와 제목 표시줄에도 적용합니다.',
-    es: 'Extiende el aspecto actual a la barra lateral y la barra de título.',
-    fr: 'Étend l’apparence actuelle à la barre latérale et à la barre de titre.',
-    de: 'Wendet das aktuelle Design auch auf Seitenleiste und Titelleiste an.',
-    tr: 'Geçerli görünümü kenar çubuğuna ve başlık çubuğuna uygular.',
+    en: 'Extend the appearance to the sidebar, title bar, and empty workspace tabs.',
+    'zh-CN': '让当前外观延伸到侧栏、标题栏和侧边工作区的空白新标签页。',
+    'zh-TW': '讓目前的外觀延伸到側欄、標題列和側邊工作區的空白新分頁。',
+    ja: '現在の外観をサイドバー、タイトルバー、ワークスペースの空のタブにも適用します。',
+    ko: '현재 테마를 사이드바, 제목 표시줄, 작업 공간의 빈 탭에도 적용합니다.',
+    es: 'Extiende el aspecto a la barra lateral, la barra de título y las pestañas vacías del espacio de trabajo.',
+    fr: 'Étend l’apparence à la barre latérale, à la barre de titre et aux onglets vides de l’espace de travail.',
+    de: 'Überträgt das Design auf die Seitenleiste, die Titelleiste und leere Arbeitsbereich-Tabs.',
+    tr: 'Görünümü kenar çubuğuna, başlık çubuğuna ve boş çalışma alanı sekmelerine uygular.',
   };
   const pendingMessages = {
     en: 'File selected. Apply to use it as the wallpaper.',
@@ -51,6 +51,17 @@
     fr: 'Fichier sélectionné. Cliquez sur Appliquer pour l’utiliser comme fond.',
     de: 'Datei ausgewählt. Klicke auf Anwenden, um sie als Hintergrund zu verwenden.',
     tr: 'Dosya seçildi. Duvar kağıdı olarak kullanmak için Uygula’ya tıklayın.',
+  };
+  const savedMediaLabels = {
+    en: ['Wallpaper off · Saved locally', 'Remove saved wallpaper', 'Turn off wallpaper'],
+    'zh-CN': ['已关闭 · 已记住', '移除已保存壁纸', '关闭壁纸'],
+    'zh-TW': ['已關閉 · 已記住', '移除已儲存桌布', '關閉桌布'],
+    ja: ['壁紙はオフ · 保存済み', '保存済みの壁紙を削除', '壁紙をオフにする'],
+    ko: ['배경화면 꺼짐 · 저장됨', '저장한 배경화면 삭제', '배경화면 끄기'],
+    es: ['Fondo desactivado · Guardado', 'Eliminar fondo guardado', 'Desactivar fondo'],
+    fr: ['Fond désactivé · Enregistré', 'Supprimer le fond enregistré', 'Désactiver le fond'],
+    de: ['Hintergrund aus · Gespeichert', 'Gespeicherten Hintergrund entfernen', 'Hintergrund ausschalten'],
+    tr: ['Duvar kağıdı kapalı · Kaydedildi', 'Kayıtlı duvar kağıdını kaldır', 'Duvar kağıdını kapat'],
   };
   const wallpaperDescriptions = {
     en: 'Local images and looping, muted MP4/WebM. The power-saving mode pauses video while Codex is responding.',
@@ -134,6 +145,19 @@
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
       position: absolute; border-radius: inherit; background: var(--prism-content);
     }
+    html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing] {
+      background: transparent !important;
+    }
+    html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing]
+      [data-app-shell-tab-panel-controller="right"][data-tab-id^="workspace-new-tab:"] [data-new-tab-scroll-root] {
+      background: var(--prism-workspace-new-tab-fill, transparent) !important;
+    }
+    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame]
+      [data-prism-workspace-new-tab-backing] {
+      --prism-workspace-new-tab-fill: linear-gradient(to bottom,
+        color-mix(in srgb, var(--prism-content) 22%, transparent),
+        color-mix(in srgb, var(--prism-content) 38%, transparent));
+    }
     html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame] :is(
       [data-app-shell-surface-backing], [data-app-shell-workspace], [data-app-shell-main-content-layout],
       [data-app-shell-main-surface], [data-includes-composer]
@@ -210,6 +234,18 @@
     #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-path-row button:not(:disabled):is(:hover, :active) {
       background: var(--settings-hover);
     }
+    #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-power-btn {
+      min-height: 32px;
+      padding: 4px 12px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--wp-accent-fill);
+      color: var(--foreground);
+      font-weight: 650;
+    }
+    #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-power-btn:is(:hover, :active) {
+      background: var(--wp-accent-hover);
+    }
     #prism-codex-settings #ag-cs-settings-sec [data-testid="prism-wp-apply-btn"]:not(:disabled) {
       background: var(--wp-accent-fill);
       font-weight: 650;
@@ -227,6 +263,7 @@
     }
     #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-slider-val,
     #prism-codex-settings #ag-cs-settings-sec .ag-prism-wp-status {
+      overflow-wrap: anywhere;
       border: 0;
       background: var(--settings-control);
       color: var(--foreground);
@@ -349,6 +386,7 @@
     const database = openStore();
     let surface;
     let frame;
+    let workspaceBacking;
     let sidebar;
     const sidebarWidth = '--prism-wallpaper-measured-sidebar';
     const sidebarSize = new ResizeObserver(([entry]) => {
@@ -366,6 +404,21 @@
     let pending;
     database.catch(() => {});
 
+    function syncWorkspace() {
+      // @host-compat: the tab panel and its opaque backing are separate native elements.
+      const selected = frame?.querySelector('[data-app-shell-tab-strip-controller="right"] [role="tab"][aria-selected="true"]');
+      const id = selected?.closest('[data-app-shell-tab-controller="right"]')?.dataset.tabId;
+      const panel = id?.startsWith('workspace-new-tab:') ? frame.querySelector(
+        `[data-app-shell-tab-panel-controller="right"][data-tab-id="${CSS.escape(id)}"]`,
+      ) : null;
+      const next = panel?.querySelector('[data-new-tab-scroll-root]') &&
+        panel.parentElement?.parentElement?.matches('[data-app-shell-tabs]') ? panel.parentElement : null;
+      if (next === workspaceBacking) return;
+      workspaceBacking?.removeAttribute('data-prism-workspace-new-tab-backing');
+      workspaceBacking = next;
+      workspaceBacking?.setAttribute('data-prism-workspace-new-tab-backing', '');
+    }
+
     function syncFrame() {
       const next = !destroyed && config.fullWindow ? surface?.closest('[data-app-shell-frame]') ||
         document.querySelector('[data-app-shell-frame]') || document.body : null;
@@ -377,6 +430,7 @@
         frame?.setAttribute('data-prism-wallpaper-frame', '');
         document.documentElement.toggleAttribute('data-prism-window-scope', Boolean(frame));
       }
+      syncWorkspace();
       const nextSidebar = frame?.querySelector('[data-app-shell-page-sidebar]');
       if (!frameChanged && nextSidebar === sidebar) return;
       sidebarSize.disconnect();
@@ -492,6 +546,7 @@
       localFileOnly: true,
       get pendingName() { return pending?.name; },
       pendingMessage: lang => pendingMessages[lang] ?? pendingMessages.en,
+      savedMediaLabels: lang => savedMediaLabels[lang] ?? savedMediaLabels.en,
       description: lang => wallpaperDescriptions[lang] ?? wallpaperDescriptions.en,
       isOnline: () => !destroyed,
       getConfig: () => sync(),
@@ -548,6 +603,7 @@
     motionPreference.addEventListener('change', client.syncVideoPlayback);
     void sync();
     return {
+      syncWorkspace,
       setAnswering(next) {
         if (answering === next) return;
         answering = next;

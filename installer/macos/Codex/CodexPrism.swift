@@ -410,7 +410,9 @@ private final class Watcher {
             }
             """
         let bundle = ([paint] + modules + [adapter[1]]).joined(separator: "\n;\n")
-        let mascots = try String(contentsOf: resources.appendingPathComponent("dual-mascot-rig.js"), encoding: .utf8)
+        let mascots = try ["mascot-hop-transition.js", "dual-mascot-rig.js"].map { name in
+            try String(contentsOf: resources.appendingPathComponent(name), encoding: .utf8)
+        }.joined(separator: "\n;\n")
         let revision = SHA256.hash(data: Data((bundle + "\n;" + mascots).utf8)).map { String(format: "%02x", $0) }.joined()
         let result = (source: bundle, startup: startup, mascots: mascots, revision: revision)
         payload = result

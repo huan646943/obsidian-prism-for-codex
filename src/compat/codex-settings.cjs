@@ -543,6 +543,7 @@
       get, getLang, sync, render,
       getQuotaLabel: () => quotaLabels[getLang()] ?? quotaLabels.en,
       syncWallpaperSurface: wallpaper.setSurface,
+      syncWallpaperWorkspace: wallpaper.syncWorkspace,
       syncWallpaperAnswering: wallpaper.setAnswering,
       applyPresentation() {
         syncNavigation(button.closest('[data-app-shell-page-sidebar]'));

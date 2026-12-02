@@ -322,8 +322,9 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
   z-index: 7;
   transition: opacity .22s ease;
 }
+:where([data-prism-codex-mascot-anchor]) { position: relative; }
 [data-prism-codex-pets] {
-  position: absolute; right: 8px; bottom: calc(100% + var(--prism-codex-pet-roof-offset, -9px)); width: min(200px, 35%); height: 84px;
+  position: absolute; inset-inline: 0; bottom: calc(100% + var(--prism-codex-pet-roof-offset, -9px)); height: 84px;
   z-index: 22; visibility: visible; pointer-events: none; user-select: none; overflow: visible;
 }
 [data-prism-codex-pets] .ag-v2-mascot-actor {
@@ -331,7 +332,7 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
   pointer-events: none; transition: transform .22s cubic-bezier(.22,1,.36,1);
 }
 /* Leave the canvas padding and the native attachment row available to Codex. */
-[data-prism-codex-pets]:not([data-ag-mascot-peek="1"]) .ag-v2-mascot-actor::after {
+[data-prism-codex-pets]:not([data-ag-mascot-peek="1"], [data-ag-mascot-hop="dive-out"], [data-ag-mascot-hop="pop-in"]) .ag-v2-mascot-actor::after {
   content: ""; position: absolute; inset: auto 18px 9px; height: 38px;
   pointer-events: auto; cursor: grab; touch-action: none;
 }
@@ -339,6 +340,8 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
 /* Keep the sprite's CSS size independent of its display-density backing buffer. */
 [data-prism-codex-pets] .ag-v2-mascot-canvas { display: block; width: 96px; height: 84px; pointer-events: none; }
 [data-prism-codex-pets] .ag-v2-mini-crab-canvas { width: 40px; height: 32px; }
+[data-prism-codex-pets] .ag-v2-mascot-actor:is([data-direct="1"], [data-dragging="1"]) { transition: none; }
+[data-prism-codex-pets] .ag-v2-mascot-actor[data-dragging="1"]::after { cursor: grabbing; }
 [data-prism-codex-pets][data-ag-mascot-peek="1"] {
   clip-path: inset(-48px -24px 8px -24px);
 }

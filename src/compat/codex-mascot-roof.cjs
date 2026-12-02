@@ -9,13 +9,13 @@
   const portalId = 'data-above-composer-conversation-id';
   const offsetProperty = '--prism-codex-pet-roof-offset';
 
-  globalThis.__codexPrismObserveMascotRoof = (stage, getConversationId) => {
+  function observeMascotRoof(stage, getConversationId, onHeightChange) {
     const composer = stage.parentElement;
     const scope = composer?.closest(rootSelector);
     if (!scope) return;
 
     let observed = new Set();
-    let offset = '';
+    let offset;
     let frame = 0;
     const resize = new ResizeObserver(sync);
     const mutations = new MutationObserver(records => {
@@ -49,11 +49,15 @@
         if (rect.height > 0 && rect.right > box.left && rect.left < box.right) top = Math.min(top, rect.top);
       }
       const distance = box.top - top;
-      const next = distance > 0 ? `${Math.ceil(distance)}px` : '';
+      const next = Math.max(0, Math.ceil(distance));
       if (next === offset) return;
+      const previous = offset;
       offset = next;
-      if (offset) stage.style.setProperty(offsetProperty, offset);
+      if (offset) stage.style.setProperty(offsetProperty, `${offset}px`);
       else stage.style.removeProperty(offsetProperty);
+      if (previous !== undefined && (Boolean(previous) !== Boolean(next) || Math.abs(next - previous) >= 12)) {
+        onHeightChange?.(next - previous);
+      }
     }
 
     resize.observe(composer);
@@ -67,5 +71,92 @@
       stage.style.removeProperty(offsetProperty);
     }
     return { sync, dispose };
+  }
+
+  globalThis.__codexPrismCreateMascots = ({ get, getHost, getModel, isStreaming, getYield, motionReduced }) => {
+    const anchorAttribute = 'data-prism-codex-mascot-anchor';
+    let stage;
+    let rig;
+    let roof;
+    const hop = () => globalThis.__agPrismMascotHop;
+    const motionOptions = () => ({ stageEl: stage, motionLevel: get('motionLevel'), reducedMotion: motionReduced() });
+    const modelState = () => {
+      const { label, tier } = getModel();
+      return { camp: /\bgpt\b/i.test(label) ? 'gpt' : 'gemini', streamTier: tier === 'high' || tier === 'xhigh' ? 3 : 2 };
+    };
+
+    function release() {
+      if (!stage) return;
+      hop()?.cancelForStage(stage);
+      roof?.dispose();
+      rig?.dispose();
+      stage.parentElement?.removeAttribute(anchorAttribute);
+      stage.remove();
+      roof = rig = stage = null;
+    }
+
+    function anchor(composer) {
+      roof?.dispose();
+      stage.parentElement?.removeAttribute(anchorAttribute);
+      composer.setAttribute(anchorAttribute, '');
+      composer.append(stage);
+      roof = observeMascotRoof(stage, () => getHost()?.id, delta => {
+        hop()?.runVerticalRoofTransition({
+          ...motionOptions(), deltaPx: Math.abs(delta), direction: delta > 0 ? 'hop-up' : 'gravity-land',
+          onComplete: () => { if (delta < 0) rig?.notify('roof-land'); },
+        });
+      });
+      rig?.syncPowerState();
+      return true;
+    }
+
+    function move(composer) {
+      const fromAnchor = stage.parentElement;
+      if (fromAnchor === composer && hop()?.getTransitionState().phase !== 'dive-flip-out') return;
+      if (motionReduced()) hop()?.cancelForStage(stage);
+      const transition = hop()?.runMascotHopTransition({
+        ...motionOptions(), fromAnchor, toAnchor: composer,
+        onCommitAnchor: () => getHost()?.composer === composer && composer.isConnected && anchor(composer),
+      });
+      if (!transition?.animated && fromAnchor !== composer) anchor(composer);
+    }
+
+    function mount() {
+      const composer = getHost()?.composer;
+      const factory = globalThis.__agDualMascotRig;
+      if (!composer || get('mascot') === 'off' || !factory) return;
+      const liveState = { streaming: isStreaming(), yieldMode: getYield() };
+      if (rig) {
+        move(composer);
+        rig.setState(liveState);
+        return;
+      }
+      stage = document.createElement('div');
+      stage.className = 'ag-cs-crab ag-cs-dual-stage';
+      stage.setAttribute('data-prism-codex-pets', '');
+      stage.setAttribute('data-mascot-stage', 'true');
+      anchor(composer);
+      rig = factory.mountDualMascotStage(stage, {
+        ...liveState, ...modelState(), mascot: get('mascot'), reducedMotion: motionReduced(),
+      });
+    }
+
+    return {
+      get stage() { return stage; },
+      get rig() { return rig; },
+      mount, release,
+      syncRoof() { roof?.sync(); },
+      syncModel() { rig?.setState(modelState()); },
+      syncPreferences() {
+        if (get('mascot') === 'off') return release();
+        if (stage && motionReduced()) hop()?.cancelForStage(stage);
+        mount();
+        rig?.setState({ mascot: get('mascot'), reducedMotion: motionReduced() });
+      },
+      destroy() {
+        release();
+        hop()?.dispose(document);
+      },
+    };
   };
 })();

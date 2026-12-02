@@ -347,7 +347,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       return stage;
     };
   `;
-  const bundle = [settings, style, ...modules.map(asset), asset('dual-mascot-rig.js'), recordMascotActions, runtime].join('\n;\n');
+  const bundle = [settings, style, ...modules.map(asset), asset('src/runtime/mascot-hop-transition.js'),
+    asset('dual-mascot-rig.js'), recordMascotActions, runtime].join('\n;\n');
   const upstreamSettings = settingsComparisonPath && [
     'i18n-core.js', 'i18n-locales.js', 'src/runtime/i18n-ext-beta4.js', 'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
   ].map(upstreamAsset).join('\n;\n');
@@ -493,7 +494,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' });
   await evaluate('document.readyState === "complete" || new Promise(resolve => addEventListener("load", () => resolve(true), {once:true}))');
   await delay(70);
+  await evaluate("window.rendererErrors = []; window.addEventListener('error', event => rendererErrors.push(event.message))");
   await mountBundle();
+  assert.equal(await evaluate('Boolean(window.__codexPrism)'), true, JSON.stringify(await evaluate('rendererErrors')));
   assert.deepEqual(await evaluate('window.__agPrismWallpaper.bridge.getConfig().then(({config}) => [config.fullWindow, config.pauseOnBlur])'),
     [true, true], 'a fresh profile enables both full-window appearance and pause on blur');
   await evaluate('fixture.scene("waiting-without-composer")');
@@ -533,7 +536,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(new Set(waiting.map(frame => frame.fill)), new Set(['rgba(0, 0, 0, 0)']), 'unshifted pending footer never paints the native solid band');
   assert.ok(waiting.every(frame => frame.fade === 'none' && frame.gradient), 'pending footer and composer keep the Prism treatment');
   assert.ok(shellOnly.every(frame => frame.surface === 'rgb(14, 14, 17)'), 'the waiting route keeps its base before it receives a composer');
-  assert.ok(waiting.some(frame => frame.view === 'conversation'), 'pending conversation is mounted with the conversation visuals');
+  assert.ok(waiting.some(frame => frame.view === 'conversation'),
+    'pending conversation is mounted with the conversation visuals ' + JSON.stringify(await evaluate('rendererErrors')));
   assert.ok(settled.every(frame => frame.fill === 'rgba(0, 0, 0, 0)' && frame.gradient), 'committed conversations retain their footer and composer styling');
 
   const readSidebar = `[...document.querySelectorAll('[data-app-action-sidebar-thread-row]')].map(row => {
@@ -687,6 +691,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   await send('Emulation.clearDeviceMetricsOverride');
   const mascotPose = 'window.fixturePetStage.getDebugState().yieldMode';
+  assert.equal(await evaluate(`(() => {
+    const hop = window.__agPrismMascotHop;
+    delete window.__agPrismMascotHop;
+    try { return window.__codexPrism.wantsMascots(); }
+    finally { window.__agPrismMascotHop = hop; }
+  })()`), true, 'the watcher loads the hop module when a prior version already left the rig in the renderer');
+  assert.equal(await evaluate(`(() => {
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    return Math.abs(stage.getBoundingClientRect().width - stage.parentElement.getBoundingClientRect().width) <= 2;
+  })()`), true, 'the pet stage extends across the composer instead of confining the roster to the right corner');
   const aboveComposerHits = await evaluate(`(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const actor = stage.querySelector('.ag-v2-mascot-actor');
@@ -695,6 +709,22 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return [22, 3].map(y => stage.contains(document.elementFromPoint(x, rect.bottom - y)));
   })()`);
   assert.deepEqual(aboveComposerHits, [true, false], 'the pet can be clicked while its transparent canvas edge leaves Codex reachable');
+  const petDrag = await evaluate(`(() => {
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    const actor = stage.querySelector('.ag-v2-mascot-actor');
+    const rect = actor.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.bottom - 22, left: stage.getBoundingClientRect().left };
+  })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: petDrag.x, y: petDrag.y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, x: petDrag.x, y: petDrag.y });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: petDrag.x - 12, y: petDrag.y });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: petDrag.left + 46, y: petDrag.y });
+  await delay(45);
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-prism-codex-pets] [data-dragging="1"]'))`),
+    true, 'the original actor captures the drag');
+  const petCenters = await evaluate('fixturePetStage.getDebugState().actors.map(actor => actor.worldCx)');
+  assert.ok(petCenters.some(center => center < 120), `a pet can reach the left side of the composer (${petCenters})`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: petDrag.left + 46, y: petDrag.y });
   const queuePlacement = `(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const queue = document.getElementById('fixture-queued-messages');
@@ -722,12 +752,14 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await settleQueue();
     const [roof, queueTop] = await evaluate(queuePlacement);
     assert.ok(roof <= queueTop + 1 && roof >= queueTop - 2, `pets stay at the top of the populated queue (${roof} vs ${queueTop})`);
+    assert.equal(await evaluate('window.__agPrismMascotHop.getTransitionState().phase'), 'hop-up');
   }
   for (const action of ['send', 'edit', 'delete']) await click(`document.getElementById('fixture-queue-${action}')`);
   assert.deepEqual(await evaluate('queueActions'), ['send', 'edit', 'delete'], 'all queue actions remain clickable below the pets');
   await evaluate(`document.querySelector('[data-above-composer-portal]').hidden = true`);
   await settleQueue();
   assert.equal((await evaluate(queuePlacement))[0], idleRoof, 'a hidden queue does not keep the pets raised');
+  assert.equal(await evaluate('window.__agPrismMascotHop.getTransitionState().phase'), 'gravity-land');
   await evaluate(`(() => {
     const portal = document.querySelector('[data-above-composer-portal]');
     const replacement = portal.cloneNode(true);
@@ -740,6 +772,36 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate(`document.getElementById('fixture-queued-messages').remove()`);
   await settleQueue();
   assert.deepEqual(await evaluate(queuePlacement), [idleRoof, null], 'pets return to the composer when the queue is empty');
+  await evaluate(`(() => {
+    window.originalPetRig = fixturePetStage;
+    const pane = document.createElement('section');
+    pane.id = 'fixture-side-chat';
+    pane.setAttribute('data-includes-composer', 'true');
+    pane.setAttribute('data-app-shell-focus-area', 'right-panel');
+    pane.style.cssText = 'position:absolute;right:0;top:50px;width:340px;z-index:30';
+    const root = document.createElement('div');
+    root.setAttribute('data-codex-composer-root', '');
+    const composer = document.createElement('div');
+    composer.setAttribute('data-composer-body', '');
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    editor.setAttribute('role', 'textbox');
+    composer.append(editor);
+    root.append(composer);
+    pane.append(root);
+    document.body.append(pane);
+    editor.focus();
+  })()`);
+  await delay(650);
+  assert.equal(await evaluate(`fixturePetStage === originalPetRig && Boolean(
+    document.querySelector('#fixture-side-chat [data-prism-codex-pets]'))`), true,
+  'focusing the second editor moves the same pet rig into the side pane');
+  await evaluate(`document.querySelector('main [role="textbox"]').focus()`);
+  await delay(650);
+  assert.equal(await evaluate(`fixturePetStage === originalPetRig && Boolean(
+    document.querySelector('main [data-prism-codex-pets]'))`), true,
+  'the same rig returns when focus moves to the main composer');
+  await evaluate(`document.getElementById('fixture-side-chat').remove()`);
   const rightSideClear = `(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const actor = stage.querySelector('.ag-v2-mascot-actor');
@@ -2350,17 +2412,67 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-app-shell-main-content-layout]'), '::before').backgroundColor`),
       'rgba(0, 0, 0, 0)', 'the native opaque conversation underlay is transparent in full-window mode');
     assert.ok((await pixels(...canvasTarget, 1, 1))[0] > 45, 'the image visibly reaches the conversation through the native shell');
+    await evaluate(`(() => {
+      const tabs = document.createElement('div');
+      tabs.setAttribute('data-app-shell-tabs', 'true');
+      tabs.style.cssText = 'position:absolute;inset:90px 0 0 auto;width:280px';
+      const markup = new DOMParser().parseFromString(\`
+        <div data-app-shell-tab-strip-controller="right">
+          <div data-app-shell-tab-controller="right" data-tab-id="workspace-new-tab:test">
+            <button role="tab" aria-selected="true">New tab</button>
+          </div>
+          <div data-app-shell-tab-controller="right" data-tab-id="terminal:test">
+            <button role="tab" aria-selected="false">Terminal</button>
+          </div>
+        </div>
+        <div class="bg-[var(--app-shell-panel-background,var(--color-surface))]" style="height:100%;background:#171717">
+          <div role="tabpanel" data-app-shell-tab-panel-controller="right" data-tab-id="workspace-new-tab:test" style="height:100%">
+            <div data-new-tab-scroll-root="true" style="height:100%;background:#171717">
+              <input data-browser-sidebar-address-input="true" aria-label="Search files or enter URL">
+            </div>
+          </div>
+          <div role="tabpanel" data-app-shell-tab-panel-controller="right" data-tab-id="terminal:test" hidden>Terminal</div>
+        </div>\`, 'text/html');
+      tabs.append(...markup.body.children);
+      tabs.querySelectorAll('[role=tab]').forEach(button => button.addEventListener('click', () => {
+        const active = button.parentElement.dataset.tabId;
+        for (const candidate of tabs.querySelectorAll('[role=tab]')) {
+          candidate.setAttribute('aria-selected', String(candidate === button));
+        }
+        for (const panel of tabs.querySelectorAll('[role=tabpanel]')) panel.hidden = panel.dataset.tabId !== active;
+      }));
+      document.querySelector('[data-app-shell-frame]').append(tabs);
+    })()`);
+    const workspaceBacking = '[data-app-shell-tab-panel-controller="right"]';
+    const backingFill = `getComputedStyle(document.querySelector('${workspaceBacking}').parentElement).backgroundColor`;
+    await waitFor(`${backingFill} === 'rgba(0, 0, 0, 0)'`, 'the active empty workspace reveals the shared wallpaper');
+    const workspacePoint = await evaluate(`(() => {
+      const box = document.querySelector('[data-new-tab-scroll-root]').getBoundingClientRect();
+      return [Math.round(box.left + 75), Math.round(box.top + 110)];
+    })()`);
+    const tintedWorkspace = await pixels(...workspacePoint, 1, 1);
+    assert.notDeepEqual(tintedWorkspace, [23, 23, 23, 255], 'the wallpaper paints behind the empty workspace');
+    await click("document.querySelector('[data-browser-sidebar-address-input]')");
+    assert.equal(await evaluate("document.activeElement.matches('[data-browser-sidebar-address-input]')"), true);
+    await click(`document.querySelector('[data-tab-id="terminal:test"] [role="tab"]')`);
+    await waitFor(`${backingFill} === 'rgb(23, 23, 23)'`, 'switching to an existing terminal restores its native backing');
+    assert.deepEqual(await pixels(...workspacePoint, 1, 1), [23, 23, 23, 255]);
+    await click(`document.querySelector('[data-tab-id="workspace-new-tab:test"] [role="tab"]')`);
+    await waitFor(`${backingFill} === 'rgba(0, 0, 0, 0)'`, 'returning to the empty workspace restores its wallpaper');
+    assert.deepEqual(await pixels(...workspacePoint, 1, 1), tintedWorkspace);
     await openWallpaper();
     await toggleFullWindow();
     await waitFor(wallpaperReady('conversation'), 'disabling full-window mode returns the wallpaper to the conversation');
     assert.equal(await cssValue('[data-app-shell-main-surface]', 'background-color'), 'rgb(23, 23, 23)', 'the host fill is restored');
     assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgb(23, 23, 23)');
+    assert.equal(await evaluate(backingFill), 'rgb(23, 23, 23)', 'window scope off restores the new tab backing');
     await click(wallpaperOption('useWallpaperAccent'));
     await waitFor('!document.documentElement.hasAttribute("data-prism-wallpaper-accent")', 'turning off image colors restores the previous accent');
     assert.equal(await cssValue('html', '--prism-accent'), oldAccent);
     await evaluate(`(() => {
       const frame = document.querySelector('[data-app-shell-frame]');
       frame.querySelector('[data-app-shell-surface-backing]').remove();
+      frame.querySelector('[data-app-shell-tabs]').remove();
       frame.replaceWith(...frame.children);
       document.getElementById('fixture-native-wallpaper-shell').remove();
     })()`);
@@ -2371,8 +2483,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.notDeepEqual(await pixels(...canvasTarget, 1, 1), imagePixel, 'conversation scrim changes the painted pixels');
     await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
     await openWallpaper();
+    const wallpaperPower = wallpaperSelector('enable-off');
+    assert.deepEqual(await evaluate(`[(${wallpaperPower}).textContent, (${wallpaperPower}).checkVisibility()]`),
+      ['关闭壁纸', true], 'active wallpaper offers an explicit, visible close action');
     await clickWallpaper('enable-off');
     await waitFor(`!document.querySelector('${wallpaper}')`, 'disable removes the layer immediately');
+    await waitFor(`(${wallpaperSelector('status')}).textContent === '已关闭 · 已记住 two-color.png'`,
+      'the off state identifies the saved image');
+    assert.deepEqual(await evaluate(`[document.activeElement === (${wallpaperSelector('enable-on')}),
+      (${wallpaperSelector('enable-on')}).textContent]`), [true, '启用背景壁纸'],
+    'the same action stays focused and becomes the enable button');
     await clickWallpaper('enable-on');
     await waitFor(wallpaperReady('home'), 'enable restores the chosen file');
     const invalidPath = join(profile, 'invalid.png');
@@ -2491,6 +2611,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor('window.__agPrismWallpaper.bridge.getConfig().then(result => result.config?.useWallpaperAccent)',
       'the image color preference is saved');
     if (wallpaperMediaDir) assert.equal(await themeAttr('data-prism-wallpaper-accent'), null, 'video keeps the regular accent');
+    await clickWallpaper('enable-off');
+    await waitFor(`!document.querySelector('${wallpaper}')`, 'the wallpaper stops before restarting');
     await closeSettings();
   });
   const stopped = new Promise(resolve => browser.once('close', resolve));
@@ -2506,6 +2628,15 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   for (let i = 0; i < 90 && !await evaluate('window.fixture?.frames?.length > 2'); i++) await delay(20);
   assert.equal(await evaluate('fixture.frames[0].theme'), 'warm', 'a fresh browser process reads the saved palette on its first frame');
   await mountBundle();
+  const rememberedName = wallpaperMediaDir ? 'wallpaper.webm' : 'two-color.png';
+  await openWallpaper();
+  await waitFor(`(${wallpaperSelector('status')}).textContent === '已关闭 · 已记住 ${rememberedName}'`,
+    'a browser restart remembers the disabled wallpaper and its name');
+  assert.equal(await evaluate(`Boolean(document.querySelector('${wallpaper}'))`), false,
+    'restarting while disabled does not mount the wallpaper or create a video player');
+  assert.equal(await evaluate(`(${wallpaperSelector('clear-btn')}).textContent`), '移除已保存壁纸');
+  await clickWallpaper('enable-on');
+  await closeSettings();
   await waitFor(fullWallpaper, 'full-window scope is restored after a browser restart');
   await waitFor(`Boolean(document.querySelector('${wallpaperMedia}')?.${wallpaperMediaDir ? 'videoWidth' : 'naturalWidth'})`,
     'the saved media returns after a full browser restart');
@@ -2528,6 +2659,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'both wallpaper options persist through restart');
   await clickWallpaper('clear-btn');
   await waitFor(`!document.querySelector('${wallpaper}')`, 'clearing removes the wallpaper layer');
+  await waitFor(`(${wallpaperSelector('path-input')}).value === '' && (${wallpaperSelector('clear-btn')}).disabled`,
+    'removing the wallpaper clears the remembered file');
   assert.equal(await evaluate(fullWindow), true, 'clearing the wallpaper keeps the full-window appearance');
   assert.match(await cssValue('[data-prism-wallpaper-frame]', 'background-image'), /radial-gradient/);
   assert.equal(await themeAttr('data-prism-wallpaper-accent'), null);

@@ -132,9 +132,16 @@
     headMeta.appendChild(titleEl); headMeta.appendChild(descEl);
     const enableGrp = mk('div', 'ag-cs-seg-group'); enableGrp.setAttribute('role', 'group'); enableGrp.setAttribute('data-ui-kind', 'switch'); enableGrp.setAttribute('data-switch-on', '0');
     const enableThumb = mk('span', 'ag-cs-switch-thumb'); enableThumb.setAttribute('aria-hidden', 'true');
-    const enableOnBtn = mkBtn(segBtnCls, pack.on, 'prism-wp-enable-on'), enableOffBtn = mkBtn(segBtnCls, pack.off, 'prism-wp-enable-off');
-    enableGrp.appendChild(enableThumb); enableGrp.appendChild(enableOnBtn); enableGrp.appendChild(enableOffBtn);
-    headRow.appendChild(headMeta); headRow.appendChild(enableGrp);
+    const enableOnBtn = mkBtn(localFileOnly ? 'ag-cs-thought-btn ag-prism-wp-power-btn' : segBtnCls,
+      pack.on, 'prism-wp-enable-on');
+    const enableOffBtn = mkBtn(segBtnCls, pack.off, 'prism-wp-enable-off');
+    headRow.appendChild(headMeta);
+    if (localFileOnly) {
+      headRow.appendChild(enableOnBtn);
+    } else {
+      enableGrp.appendChild(enableThumb); enableGrp.appendChild(enableOnBtn); enableGrp.appendChild(enableOffBtn);
+      headRow.appendChild(enableGrp);
+    }
 
     const pathRow = mk('div', 'ag-prism-wp-path-row'), pathInput = mk('input', 'ag-prism-wp-path-input');
     pathInput.type = 'text'; pathInput.setAttribute('data-testid', 'prism-wp-path-input'); pathInput.setAttribute('placeholder', pack.pathPh); pathInput.setAttribute('autocomplete', 'off'); pathInput.setAttribute('spellcheck', 'false');
@@ -188,7 +195,11 @@
       if (!online) return { tone: 'warn', text: pack.stOffline };
       if (st.lastError) return { tone: 'error', text: mapErrorCode(st.lastError, pack) };
       if (st.mediaError) return { tone: 'error', text: mapErrorCode(st.mediaError, pack) };
-      if (!st.enabled) return { tone: 'idle', text: pack.stIdle };
+      if (!st.enabled) {
+        const savedLabel = st.mediaPath && bridge?.savedMediaLabels?.(curLang)?.[0];
+        const text = savedLabel ? `${savedLabel} ${st.mediaPath}` : pack.stIdle;
+        return { tone: 'idle', text };
+      }
       if (st.renderMode === 'blob-fallback') return { tone: 'warn', text: pack.stBlobFallback };
       if (st.mediaType === 'video') return { tone: 'ok', text: pack.stActiveVid };
       if (st.mediaType === 'image') return { tone: 'ok', text: pack.stActiveImg };
@@ -197,11 +208,18 @@
 
     function renderUiFromState() {
       guard(() => {
-        enableGrp.setAttribute('data-switch-on', lastState.enabled ? '1' : '0');
-        setBtnPressed(enableOnBtn, lastState.enabled);
-        setBtnPressed(enableOffBtn, !lastState.enabled);
-
-        const pending = resolveBridge()?.pendingName;
+        const bridge = resolveBridge();
+        const savedLabels = bridge?.savedMediaLabels?.(curLang);
+        if (localFileOnly) {
+          enableOnBtn.setAttribute('data-testid', lastState.enabled ? 'prism-wp-enable-off' : 'prism-wp-enable-on');
+          enableOnBtn.textContent = lastState.enabled ? (savedLabels?.[2] || pack.off) : pack.enableLabel;
+          enableOnBtn.setAttribute('aria-disabled', String(busy));
+        } else {
+          enableGrp.setAttribute('data-switch-on', lastState.enabled ? '1' : '0');
+          setBtnPressed(enableOnBtn, lastState.enabled);
+          setBtnPressed(enableOffBtn, !lastState.enabled);
+        }
+        const pending = bridge?.pendingName;
         const name = pending || lastState.mediaPath || '';
         if ((localFileOnly || doc.activeElement !== pathInput) && pathInput.value !== name) pathInput.value = name;
 
@@ -224,6 +242,7 @@
         pickBtn.disabled = busy;
         applyBtn.disabled = busy || (localFileOnly && !pending);
         clearBtn.disabled = busy || (localFileOnly && !name);
+        clearBtn.textContent = (lastState.mediaPath && savedLabels?.[1]) || pack.clearBtn;
         const sv = computeStatusView(lastState);
         statusEl.setAttribute('data-tone', sv.tone); statusEl.textContent = sv.text;
       });
@@ -239,7 +258,7 @@
         titleEl.textContent = pack.title; descEl.textContent = desc();
         enableOnBtn.textContent = pauseOnBtn.textContent = pack.on; enableOffBtn.textContent = pauseOffBtn.textContent = pack.off;
         pathInput.setAttribute('placeholder', localFileOnly ? pack.pickBtn : pack.pathPh);
-        pickBtn.textContent = pack.pickBtn; applyBtn.textContent = pack.applyBtn; clearBtn.textContent = pack.clearBtn;
+        pickBtn.textContent = pack.pickBtn; applyBtn.textContent = pack.applyBtn;
         opacityCtrl.lbl.textContent = pack.opacityLabel; blurCtrl.lbl.textContent = pack.blurLabel; dimCtrl.lbl.textContent = pack.dimLabel; convOverlayCtrl.lbl.textContent = pack.convOverlayLabel;
         fitLbl.textContent = pack.fitLabel; fitCoverBtn.textContent = pack.fitCover; fitContainBtn.textContent = pack.fitContain;
         pauseLbl.textContent = pack.pauseBlurLabel; pauseDesc.textContent = pack.pauseBlurDesc;
@@ -273,7 +292,9 @@
 
     enableOnBtn.addEventListener('click', () => {
       if (localFileOnly) {
-        if (lastState.mediaPath) void saveConfigPatch({ enabled: true });
+        if (busy) return;
+        if (lastState.enabled) void saveConfigPatch({ enabled: false });
+        else if (lastState.mediaPath) void saveConfigPatch({ enabled: true });
         else if (resolveBridge()?.pendingName) applyBtn.focus();
         else pickBtn.click();
         return;

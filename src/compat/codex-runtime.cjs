@@ -95,9 +95,6 @@
   const motionOff = () => reducedMotion.matches || get('motionLevel') === 'off';
   let telemetry;
   let pulse;
-  let mascotStage;
-  let mascots;
-  let mascotRoof;
   let lastMascotActivity = -Infinity;
   let modelLabel = '';
   let effortTier = '';
@@ -113,9 +110,13 @@
     '[data-codex-composer-root]', '[data-composer-body]', '[data-composer-trailing-controls]',
     threadComposerSelector, '[data-app-shell-main-surface]', conversationMarker, editorSelector,
     modelButtonSelector, effortSliderSelector, '.Range-CJS9gM', warningLink, '[data-app-shell-page-sidebar], [data-app-navigation-rail], [data-app-navigation-rail] :is(button[aria-haspopup="menu"],svg)',
+    '[data-app-shell-tab-panel-controller="right"], [data-app-shell-tab-strip-controller="right"], [data-new-tab-scroll-root]',
   ].join(',');
   const hostObserver = new MutationObserver(records => {
-    if (hostFrame || !records.some(record => record.type === 'attributes' || record.target.closest?.('[data-app-navigation-rail]') ||
+    if (hostFrame || !records.some(record => (record.type === 'attributes' ?
+      !['aria-selected', 'data-tab-id'].includes(record.attributeName) ||
+        record.target.closest('[data-app-shell-tab-strip-controller="right"], [data-app-shell-tab-panel-controller="right"]') :
+      record.target.closest?.('[data-app-navigation-rail]')) ||
       [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE &&
         (node.matches(hostAnchors) || node.querySelector(hostAnchors))))) return;
     hostFrame = requestAnimationFrame(() => {
@@ -127,12 +128,21 @@
   function setAttr(el, name, value) {
     if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
-  function onModelMenuFocus(event) {
+  function onHostFocus(event) {
+    if (event.target?.matches?.(editorSelector)) {
+      if (event.target.closest('[data-composer-body]') !== state?.composer) refresh();
+      return;
+    }
     const menu = event.target?.closest?.('[role="menu"]');
     if (!menu?.querySelector(modelPickerSelector)) return;
     setAttr(menu, modelMenuAttribute, '');
     telemetry?.dismissCards();
     syncEffortAnimation();
+  }
+  function onMascotInput(event) {
+    if (!pets.rig || motionOff() || event.isComposing || !event.inputType?.startsWith('insert')) return;
+    const editor = event.target?.closest?.(editorSelector);
+    if (editor && pets.stage.parentElement?.contains(editor)) pets.rig.onUserType(event.data?.slice(-4));
   }
   function onNativeComposerControl(event) {
     const control = event.target?.closest?.('button, [role="button"]');
@@ -143,10 +153,14 @@
   }
   const mascotYield = (card = telemetry?.getPrimaryBar()?.shadowRoot?.getElementById('context-card')) =>
     card && !card.hidden && !card.inert ? 'peek' : 'none';
+  const pets = root.__codexPrismCreateMascots({
+    get, getHost: () => state, getModel: () => ({ label: modelLabel, tier: effortTier }),
+    isStreaming: () => isStreaming(), getYield: mascotYield, motionReduced: motionOff,
+  });
   const nativePopoverObserver = new MutationObserver(records => {
     if (records.some(record => record.target.matches(expandedNativePopover))) telemetry?.dismissCards();
     const cardChange = records.find(record => record.target.id === 'context-card');
-    if (cardChange) mascots?.setState({ yieldMode: mascotYield(cardChange.target) });
+    if (cardChange) pets.rig?.setState({ yieldMode: mascotYield(cardChange.target) });
   });
   function resolveHost() {
     const selectedId = document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id') || '';
@@ -242,8 +256,8 @@
     settings.syncWallpaperAnswering(running);
     if (running === renderedRunning) return;
     renderedRunning = running;
-    mascots?.setState({ streaming: running });
-    mascots?.notify?.(running ? 'send' : 'aura-complete');
+    pets.rig?.setState({ streaming: running });
+    pets.rig?.notify?.(running ? 'send' : 'aura-complete');
     aura.sync();
   }
 
@@ -255,13 +269,14 @@
     effortTier = model.getAttribute('data-selected-reasoning-effort');
     modelLabel = model.textContent.trim();
     state.model = model;
+    pets.syncModel();
     const bar = telemetry?.getPrimaryBar();
     if (bar && bar.parentElement === state.toolbar) insertBar(state.toolbar, bar);
     if (previousTier !== effortTier) syncEffortAnimation();
     if (previousTier && previousTier !== effortTier) {
-      mascots?.notify?.('effort-tier', { tier: effortTier });
+      pets.rig?.notify?.('effort-tier', { tier: effortTier });
     } else if (previousLabel && previousLabel !== modelLabel) {
-      mascots?.notify?.('model-shift');
+      pets.rig?.notify?.('model-shift');
     }
   }
 
@@ -294,9 +309,9 @@
     onPointerActivity: now => {
       if (now - lastMascotActivity < 2500) return;
       lastMascotActivity = now;
-      mascots?.notify?.('activity');
+      pets.rig?.notify?.('activity');
     },
-    onComposerRimUpdate: info => mascots?.setRimLight?.(info),
+    onComposerRimUpdate: info => pets.rig?.setRimLight?.(info),
   });
   const rimPointerOptions = { capture: true, passive: true };
 
@@ -335,7 +350,7 @@
     syncComposerStyle();
     syncEffortAnimation();
     syncTelemetryPreferences();
-    syncMascotPreferences();
+    pets.syncPreferences();
     ripple.sync();
     rim.rescanNow();
     homeRecords = '';
@@ -522,9 +537,9 @@
 
   function cardBounds() {
     const bounds = state.composer.getBoundingClientRect();
-    const pets = mascotStage?.getBoundingClientRect();
-    if (!pets || pets.left - bounds.left < minimumFullCardWidth) return bounds;
-    return { left: bounds.left, right: pets.left, width: pets.left - bounds.left };
+    const right = bounds.right - Math.min(200, bounds.width * .35) - 8;
+    if (!pets.stage || right - bounds.left < minimumFullCardWidth) return bounds;
+    return { left: bounds.left, right, width: right - bounds.left };
   }
 
   function syncTelemetryPreferences() {
@@ -547,7 +562,7 @@
       bubbleChipClicks: true,
       speedCard: false,
       onContextCardOpen: () => {
-        if (!permissionWarning && !motionOff() && get('motionLevel') === 'ultra') mascots?.notify?.('vial-opened');
+        if (!permissionWarning && !motionOff() && get('motionLevel') === 'ultra') pets.rig?.notify?.('vial-opened');
       },
       measureToolbar: () => state?.composer.getBoundingClientRect().width,
     });
@@ -574,7 +589,6 @@
     telemetry?.destroy();
     if (root.__agPrismTelemetry === telemetry) root.__agPrismTelemetry = telemetryModule;
     telemetry = null;
-    releaseMascots();
     state?.surface.removeAttribute('data-prism-codex-surface');
     state?.auraView?.removeAttribute('data-prism-codex-aura-view');
     state?.greeting?.removeAttribute('data-prism-codex-greeting');
@@ -592,39 +606,11 @@
     homeRecords = '';
   }
 
-  function releaseMascots() {
-    mascotRoof?.dispose();
-    mascots?.dispose();
-    mascotStage?.remove();
-    mascotRoof = mascots = mascotStage = null;
-  }
-  function syncMascotPreferences() {
-    if (get('mascot') === 'off') {
-      releaseMascots();
-      return;
-    }
-    mountMascots();
-    mascots?.setState({ mascot: get('mascot'), reducedMotion: motionOff() });
-  }
-  function mountMascots() {
-    if (!state || mascots || get('mascot') === 'off' || !root.__agDualMascotRig) return;
-    mascotStage = document.createElement('div');
-    mascotStage.className = 'ag-cs-crab ag-cs-dual-stage';
-    mascotStage.setAttribute('data-prism-codex-pets', '');
-    state.composer.append(mascotStage);
-    mascotRoof = root.__codexPrismObserveMascotRoof?.(mascotStage, () => state?.id);
-    mascots = root.__agDualMascotRig.mountDualMascotStage(mascotStage, {
-      reducedMotion: motionOff(),
-      mascot: get('mascot'),
-      streaming: isStreaming(),
-      yieldMode: mascotYield(),
-    });
-  }
-
   function refresh() {
     if (destroyed) return null;
     applyTheme();
     settings.sync();
+    settings.syncWallpaperWorkspace();
     const next = resolveHost();
     if (next?.model?.getAttribute('aria-expanded') === 'true') {
       const panel = document.querySelector(modelPickerSelector);
@@ -639,15 +625,15 @@
         if (state.id) closeStatistics();
         suspendedStatistics = null;
         state.id = next.id;
-        mascotRoof?.sync();
+        pets.syncRoof();
         setAttr(telemetry?.getPrimaryBar(), 'data-cascade-id', state.id ?? '');
         usage = snapshot = null;
         syncRunning();
         void telemetry?.refresh({ immediate: true });
       }
-      if (mascots && !mascotStage?.isConnected) {
-        releaseMascots();
-        mountMascots();
+      if (pets.rig && !pets.stage?.isConnected) {
+        pets.release();
+        pets.mount();
       }
       if (homeRecords && !homeStudio.hasConnectedPanel()) homeRecords = '';
       if (state?.view === 'conversation' && aura.getInstance()?.host.isConnected === false) aura.sync();
@@ -661,6 +647,7 @@
       if (state) syncPermissionWarning();
       return state?.id ?? null;
     }
+    if (!next) pets.release();
     releaseVisuals();
     state = next;
     usage = snapshot = null;
@@ -686,7 +673,7 @@
         syncModelAction();
       }
       attachTelemetry();
-      mountMascots();
+      pets.mount();
       syncPermissionWarning();
     }
     ripple.sync();
@@ -707,7 +694,7 @@
       ripple: Boolean(ripple.getMount()?.host.isConnected),
       homeStudio: homeStudio.hasConnectedPanel(),
       aura: Boolean(aura.getInstance()?.host.isConnected),
-      mascots: Boolean(mascots && mascotStage?.isConnected),
+      mascots: Boolean(pets.rig && pets.stage?.isConnected),
       originalBar: Boolean(state?.toolbar?.contains(host)),
       originalCard: Boolean(card && !card.hidden),
       originalVial: Boolean(card?.querySelector('canvas')),
@@ -726,8 +713,8 @@
   root.__codexPrism = {
     refresh,
     status,
-    wantsMascots: () => Boolean(state && !mascots && get('mascot') !== 'off'),
-    mountMascots,
+    wantsMascots: () => Boolean(state && get('mascot') !== 'off' && (!pets.rig || !root.__agPrismMascotHop)),
+    mountMascots: pets.mount,
     homeSessionIds() {
       if (!state?.greeting) return [];
       const rows = document.querySelectorAll('[data-app-action-sidebar-thread-id^="local:"]');
@@ -757,7 +744,8 @@
       hostObserver.disconnect();
       if (hostFrame) cancelAnimationFrame(hostFrame);
       root.removeEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
-      document.removeEventListener('focusin', onModelMenuFocus);
+      document.removeEventListener('focusin', onHostFocus);
+      document.removeEventListener('input', onMascotInput);
       document.removeEventListener('keydown', onStatisticsKey, true);
       document.removeEventListener('pointerdown', onStatisticsOutside, true);
       document.removeEventListener('click', onStatisticsOutside, true);
@@ -765,6 +753,7 @@
       for (const menu of document.querySelectorAll(`[${modelMenuAttribute}]`)) menu.removeAttribute(modelMenuAttribute);
       for (const slider of document.querySelectorAll(effortSliderSelector)) slider.removeAttribute('data-prism-codex-effort');
       releaseVisuals();
+      pets.destroy();
       ripple.unmount();
       aura.unmount();
       root.__agPrismRippleWorker?.disposeAll();
@@ -779,7 +768,8 @@
       delete root.__codexPrismRevision;
     },
   };
-  document.addEventListener('focusin', onModelMenuFocus);
+  document.addEventListener('focusin', onHostFocus);
+  document.addEventListener('input', onMascotInput);
   document.addEventListener('keydown', onStatisticsKey, true);
   document.addEventListener('pointerdown', onStatisticsOutside, true);
   document.addEventListener('click', onStatisticsOutside, true);
@@ -792,7 +782,7 @@
     attributeFilter: [
       'data-above-composer-conversation-id', 'data-app-action-sidebar-thread-selected',
       'data-thread-find-composer', 'data-thread-composer-backdrop',
-      'data-reduced-motion', 'data-app-shell-sidebar-open',
+      'data-reduced-motion', 'data-app-shell-sidebar-open', 'aria-selected', 'data-tab-id',
     ],
   });
 })();
