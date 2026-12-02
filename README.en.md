@@ -8,7 +8,7 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/showcase-v4.webp" width="100%" alt="One reel of themes, the chat ripple, wallpapers, dual and quad pets, typing cursors, and usage" />
+<img src="assets/codex/showcase/showcase-v5.webp" width="100%" alt="One reel of themes, the chat ripple, wallpapers, dual and quad pets, typing cursors, and usage" />
 
 </div>
 

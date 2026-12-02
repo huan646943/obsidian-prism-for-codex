@@ -8,7 +8,7 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/showcase-v4.webp" width="100%" alt="主题、对话波纹、动态壁纸、双宠四宠和四宠加三蟹、打字光标和用量连成一条演示" />
+<img src="assets/codex/showcase/showcase-v5.webp" width="100%" alt="主题、对话波纹、动态壁纸、双宠四宠和四宠加三蟹、打字光标和用量连成一条演示" />
 
 </div>
 
