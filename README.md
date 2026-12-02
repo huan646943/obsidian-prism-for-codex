@@ -44,7 +44,7 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 壁纸单独开关。在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM。视频在首页和对话页静音循环，透明度、模糊、护眼遮罩、对话区蒙版和铺满方式可以当场调整。窗口失焦、系统减弱动效，或省电档下正在回答时，视频会暂停。
 
-下面是首页正在播放时的录屏。GitHub 页面播放的是这段录屏做成的动图，原始文件是 [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4)。
+下面两段是两个主题下的录屏。首页是 **Alabaster 暖岩**。GitHub 页面播放的是动图，原始文件是 [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4)。
 
 <p align="center">
   <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="首页动态壁纸录屏" />

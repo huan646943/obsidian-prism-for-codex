@@ -44,7 +44,7 @@ A click on the home background spreads glyphs from that point. This home ripple 
 
 Wallpaper is its own switch. Under **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM. Video loops silently on the home screen and in conversations. Opacity, blur, dimming, the conversation scrim, and fit update immediately. Playback pauses when the window loses focus, when the system asks for reduced motion, or while Codex is answering in the power-saving mode.
 
-This is a screen recording of the home screen while the video is playing. GitHub shows it as an animation; the recording file is [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4).
+The two recordings below use different themes. The home screen is **Alabaster**. GitHub shows it as an animation; the recording file is [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4).
 
 <p align="center">
   <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="Screen recording of the home-screen video wallpaper" />
