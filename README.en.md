@@ -8,56 +8,79 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.3
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
+<img src="assets/codex/showcase/showcase-v6.webp" width="100%" alt="One reel of themes, the home ripple, wallpapers, dual and quad pets, typing cursors, and usage" />
+
 </div>
 
-## Features
+One reel: the four home themes, conversations in Daylight Crystal, Warm Alabaster, and Alabaster, the home click ripple, both wallpapers, then dual pets, four pets, and four pets with three crabs, the four typing cursors, then usage turning from blue to yellow.
 
-### Home Studio
+## Themes
 
-View recent activity, model usage, and available quotas from the home screen.
+Two dark palettes and two light surfaces, shown here without a wallpaper. In Codex dark mode, switch **Obsidian** and **Alabaster**. In Codex light mode, switch **Daylight Crystal** and **Warm Alabaster**.
 
-| Obsidian | Daylight Crystal |
-| :---: | :---: |
-| [![Obsidian home screen with the usage overview and activity heatmap](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![Daylight Crystal home screen with the usage overview and activity heatmap](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+A new home screen uses the Studio layout: sessions, tokens, the usual model, and recent activity. The composer, bottom glow, and pixel companions follow the active theme.
 
-<details>
-<summary>Warm dark home screen</summary>
+<p align="center">
+  <img src="assets/codex/showcase/themes.jpg" width="100%" alt="Codex home screen in four themes" />
+</p>
 
-[![Home usage overview over a warm glow and character ripple](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+The light conversation screen is **Daylight Crystal** and **Warm Alabaster**. Messages sit on a light card, and the body text and composer follow that surface.
 
-</details>
+<p align="center">
+  <img src="assets/codex/showcase/conv-light-crystal.jpg" width="49%" alt="Conversation in Daylight Crystal" />
+  <img src="assets/codex/showcase/conv-light-alabaster.jpg" width="49%" alt="Conversation in Warm Alabaster" />
+</p>
 
-### Light and dark conversations
+While Codex is answering, the composer takes a rainbow edge, the stop button becomes a ring, and the companions sit on the composer.
 
-Choose a light or dark palette for the composer, ambient glow, and pixel companions.
+<p align="center">
+  <img src="assets/codex/native/conversation-dark.png" width="48%" alt="Answering in the dark theme" />
+  <img src="assets/codex/native/conversation-light.png" width="48%" alt="Thinking in the light theme" />
+</p>
 
-| Dark · During a response | Light · During a response |
-| :---: | :---: |
-| [![Dark conversation with a lit composer border, stop ring, and pixel companions](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![Light conversation with ambient glow, the stop ring, and pixel companions](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
+A click on the home background spreads glyphs from that point. This home ripple is separate from the conversation ripple.
 
-### Usage and model controls
+<p align="center">
+  <img src="assets/codex/showcase/home-ripple.jpg" width="100%" alt="Glyph ripple after a click on the home screen" />
+</p>
 
-Cache and the circular context indicator sit to the left of the model selector. Both open the same statistics card. The reasoning slider changes its animation with the selected effort level.
+## Live wallpaper
 
-[![Open usage card showing the context vial, current model, weekly quota, and cache](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+Wallpaper is its own switch. Under **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM. Video loops silently on the home screen and in conversations. Opacity, blur, dimming, the conversation scrim, and fit update immediately. Playback pauses when the window loses focus, when the system asks for reduced motion, or while Codex is answering in the power-saving mode.
 
-### Prism Settings
+The two recordings below use different themes. The home screen is **Alabaster**. GitHub shows it as an animation; the recording file is [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4).
 
-Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="Screen recording of the home-screen video wallpaper" />
+</p>
 
-**Interaction → Typing effects** defaults to Glow. Choose Rainbow, Stars, Fireworks, or Off at any time. Saved preferences carry over.
+In a conversation the wallpaper stays behind the messages and the composer, and it also covers the sidebar. This recording is **Obsidian / Polar Silk** while the video is playing. GitHub shows it as an animation; the recording file is [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4).
 
-| Dark settings | Light settings |
-| :---: | :---: |
-| [![Dark Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![Light Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-conversation.gif" width="100%" alt="Screen recording of the conversation wallpaper" />
+</p>
 
-### Custom wallpaper
+## Typing effects
 
-Go to **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos loop silently on the home and conversation screens and pause under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
+**Interaction → Typing effects** is separate from the conversation character ripple. Particles leave the caret while you type. These four recordings were taken during real input: Glow, Rainbow, Stars, and Fireworks.
 
-Enable **Use colors from the image** to derive a light- or dark-mode accent from an image. **Prism Settings → Appearance → Cover the entire window** applies the current theme to the sidebar and window background. Active image and video wallpapers also extend to the sidebar.
+<p align="center">
+  <img src="assets/codex/showcase/typing-glow.gif" width="48%" alt="Glow: a few points rise beside the caret" />
+  <img src="assets/codex/showcase/typing-rainbow.gif" width="48%" alt="Rainbow: colored particles leave the caret" />
+</p>
+<p align="center">
+  <img src="assets/codex/showcase/typing-stars.gif" width="48%" alt="Stars: star-shaped particles leave the caret" />
+  <img src="assets/codex/showcase/typing-fireworks.gif" width="48%" alt="Fireworks: a burst of particles around the caret" />
+</p>
 
-[![Codex conversation with a local wallpaper behind the messages and composer](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
+## Usage
+
+The context ring beside the composer opens this card. Both shots are Obsidian: the liquid starts blue, and turns yellow when the window is nearly full, with the vial and the bar filled to the top. The 5-hour and weekly quotas and the cache hit rate stay on the same card. Values the host does not provide appear as a dash.
+
+<p align="center">
+  <img src="assets/codex/showcase/context-low.png" width="48%" alt="Context card while usage is low, with blue liquid" />
+  <img src="assets/codex/showcase/context-high.png" width="48%" alt="Context card when nearly full, with yellow liquid" />
+</p>
 
 ## Build and install
 

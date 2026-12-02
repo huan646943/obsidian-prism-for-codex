@@ -8,56 +8,79 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.3
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
+<img src="assets/codex/showcase/showcase-v6.webp" width="100%" alt="主题、首页波纹、动态壁纸、双宠四宠和四宠加三蟹、打字光标和用量连成一条演示" />
+
 </div>
 
-## 功能
+一条演示走完这些效果：四套主题的首页，白昼冷晶、暖白画册和暖岩下的对话，首页点击波纹，两条动态壁纸，然后是双宠、四宠、四宠加三只蟹，四种打字光标，最后用量从蓝色变成黄色。
 
-### 首页 Studio
+## 主题
 
-在首页查看本机会话、常用模型、近期活跃度和可用配额。新建对话前即可看到字符波纹和像素宠物。
+深色两套、浅色两套，下面的图都没有动态壁纸。深色在 Codex 深色模式下切换 **Obsidian 深空** 和 **Alabaster 暖岩**。浅色在 Codex 浅色模式下切换 **白昼冷晶** 和 **暖白画册**。
 
-| Obsidian 深空 | 白昼冷晶 |
-| :---: | :---: |
-| [![Obsidian 深空首页，显示使用概览与活跃度热力图](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![白昼冷晶首页，显示使用概览与活跃度热力图](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+新开的首页使用 Studio 版面，直接看到会话数、Token、常用模型和近期活跃度。输入框外壳、底部光晕和像素宠物跟随当前主题。
 
-<details>
-<summary>暖色深色首页</summary>
+<p align="center">
+  <img src="assets/codex/showcase/themes.jpg" width="100%" alt="四套主题下的 Codex 首页" />
+</p>
 
-[![暖色极光与字符波纹下的首页使用概览](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+浅色对话页是 **白昼冷晶** 和 **暖白画册**。消息落在浅色卡片上，正文和输入框跟着这套表面走。
 
-</details>
+<p align="center">
+  <img src="assets/codex/showcase/conv-light-crystal.jpg" width="49%" alt="白昼冷晶下的对话页" />
+  <img src="assets/codex/showcase/conv-light-alabaster.jpg" width="49%" alt="暖白画册下的对话页" />
+</p>
 
-### 深浅主题与输入框
+正在回答时，输入框是彩虹描边，停止按钮收成圆环，像素宠物停在输入框上。
 
-对话页支持深浅主题、底部极光、随鼠标变化的输入框边缘和主题光标。像素宠物会随输入框与统计卡状态变化。在 Retina 屏上保持相同的显示尺寸。
+<p align="center">
+  <img src="assets/codex/native/conversation-dark.png" width="48%" alt="深色主题下正在回答" />
+  <img src="assets/codex/native/conversation-light.png" width="48%" alt="浅色主题下正在思考" />
+</p>
 
-| 深色 · 回答中 | 浅色 · 回答中 |
-| :---: | :---: |
-| [![深色对话中的彩色输入框边缘、停止圆环和像素宠物](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![浅色对话中的底部极光、停止圆环和像素宠物](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
+在首页点一下背景，字符从落点铺开。这是首页波纹，和对话里的字符波纹分开。
 
-### 用量统计与推理强度
+<p align="center">
+  <img src="assets/codex/showcase/home-ripple.jpg" width="100%" alt="首页点击后的字符波纹" />
+</p>
 
-模型左边保留缓存百分比与上下文圆环，点击任一入口可查看同一张统计卡。卡内显示水位、模型、5 小时及每周配额、缓存和可用的速度数据。宿主未提供的数值显示为破折号。推理强度滑块的动画随选中档位变化。
+## 动态壁纸
 
-[![展开的用量统计卡，显示上下文水位、当前模型、周配额和缓存](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+壁纸单独开关。在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM。视频在首页和对话页静音循环，透明度、模糊、护眼遮罩、对话区蒙版和铺满方式可以当场调整。窗口失焦、系统减弱动效，或省电档下正在回答时，视频会暂停。
 
-### Prism 设置
+下面两段是两个主题下的录屏。首页是 **Alabaster 暖岩**。GitHub 页面播放的是动图，原始文件是 [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4)。
 
-点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="首页动态壁纸录屏" />
+</p>
 
-**交互 → 打字动效** 默认使用微光，也可选彩虹、星光、烟花或关闭。已保存的动效选择会保留。
+对话页的壁纸留在消息和输入框后面，侧栏也会铺上。下面这段是 **Obsidian 深空 / 极夜琉纱** 下正在播放的录屏。GitHub 页面播放的是动图，原始文件是 [wallpaper-conversation.mp4](assets/codex/showcase/wallpaper-conversation.mp4)。
 
-| 深色设置 | 浅色设置 |
-| :---: | :---: |
-| [![深色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![浅色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-conversation.gif" width="100%" alt="对话页动态壁纸录屏" />
+</p>
 
-### 自定义壁纸
+## 打字动效
 
-在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM，再点 **应用**。透明度、模糊、护眼罩、对话区蒙版和铺满方式可即时调整。视频在首页和对话页静音循环，启用系统减少动态效果时暂停，也可设置失焦暂停。壁纸文件保存在当前 Codex 配置目录对应的本机浏览器存储中。
+**交互 → 打字动效** 和对话页字符波纹是两套效果。打字时粒子从光标旁散开。下面四段是实机输入时录的：微光、彩虹、星光、烟花。
 
-**从壁纸图片取色** 会将图片里的主色用到界面强调色，并适配深浅主题。**Prism 设置 → 外观 → 覆盖全窗** 可把当前主题扩展到侧栏和窗口背景。使用图片或视频时，壁纸也会延伸到侧栏。
+<p align="center">
+  <img src="assets/codex/showcase/typing-glow.gif" width="48%" alt="微光：输入时在光标旁升起少量光点" />
+  <img src="assets/codex/showcase/typing-rainbow.gif" width="48%" alt="彩虹：输入时在光标旁散开彩色粒子" />
+</p>
+<p align="center">
+  <img src="assets/codex/showcase/typing-stars.gif" width="48%" alt="星光：输入时在光标旁散开星形粒子" />
+  <img src="assets/codex/showcase/typing-fireworks.gif" width="48%" alt="烟花：输入时在光标旁爆开一圈粒子" />
+</p>
 
-[![应用本地壁纸后，背景位于消息与输入框下方的实际对话界面](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
+## 用量
+
+点开输入框旁的上下文圆环。下面是 Obsidian 深空下的同一张卡：刚开始水位是蓝色，快满时变成黄色，瓶子和进度条一起拉到顶。5 小时和每周配额、缓存命中也在这张卡上。宿主没有给出的数字显示为破折号。
+
+<p align="center">
+  <img src="assets/codex/showcase/context-low.png" width="48%" alt="上下文刚开始，水位是蓝色" />
+  <img src="assets/codex/showcase/context-high.png" width="48%" alt="上下文快满，水位变成黄色" />
+</p>
 
 ## macOS 安装
 
