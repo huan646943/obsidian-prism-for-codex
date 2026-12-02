@@ -117,10 +117,15 @@
 
     function queueBurst(editor) {
       if (burstFrame !== undefined) return;
-      burstFrame = requestAnimationFrame(() => {
+      const fire = () => {
+        if (globalThis.__codexPrismInputHot?.hot()) {
+          burstFrame = requestAnimationFrame(fire);
+          return;
+        }
         burstFrame = commit = undefined;
         burst(editor);
-      });
+      };
+      burstFrame = requestAnimationFrame(fire);
     }
 
     function sync() {

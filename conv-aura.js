@@ -703,7 +703,7 @@
       const drawImm = () => { forceImmediateDraw = true; drawNow(readNowMs()); };
       function wake(immediate = false) {
         if (state.timer) { clearTimeout(state.timer); state.timer = 0; }
-        if (isDestroyed() || convAura !== state) return;
+        if (isDestroyed() || convAura !== state || state.held) return;
         if (isH()) return releaseBacking();
         if (bkRel) layout(true);
         if (isP()) {
@@ -722,6 +722,17 @@
       }
 
       state.wake = wake;
+      state.holdMotion = () => {
+        state.held = true;
+        if (state.timer) { clearTimeout(state.timer); state.timer = 0; }
+        if (state.rafId && isF(G.cancelAnimationFrame)) { cancelAnimationFrame(state.rafId); state.rafId = 0; }
+        frameWanted = false;
+      };
+      state.releaseMotion = () => {
+        if (!state.held) return;
+        state.held = false;
+        wake(false);
+      };
       state.releaseBacking = releaseBacking;
       state.relayout = () => { if (!bkRel) state.width = state.height = -1; drawnOnce = false; layout(true); };
       state.refreshTheme = () => {
@@ -872,10 +883,12 @@
 
     function refreshTheme() { convAura?.refreshTheme?.(); }
     function wake(immediate = false) { convAura?.wake?.(immediate); }
+    function holdMotion() { convAura?.holdMotion?.(); }
+    function releaseMotion() { convAura?.releaseMotion?.(); }
     function getInstance() { return convAura; }
 
     return {
-      prime, sync, unmount, wake, setActiveView, getActiveView, triggerStart, triggerLiftoffEbb,
+      prime, sync, unmount, wake, holdMotion, releaseMotion, setActiveView, getActiveView, triggerStart, triggerLiftoffEbb,
       advancePhase, refreshTheme, setAmbientIntensity, setSpectrumMode, setSemanticState,
       triggerErrorHalted, triggerLongTaskComplete, getInstance,
     };

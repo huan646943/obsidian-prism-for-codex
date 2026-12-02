@@ -6,12 +6,12 @@ import CryptoKit
 import Foundation
 
 private let bundleName = "Prism for Codex"
-private let service = "org.prism-for-codex.watcher"
+let service = "org.prism-for-codex.watcher"
 let hostID = "com.openai.codex"
 private let localhost = "127.0.0.1"
 private let home = FileManager.default.homeDirectoryForCurrentUser
-private let defaultProfile = home.appendingPathComponent("Library/Application Support/Codex")
-private let defaultCodexHome = home.appendingPathComponent(".codex")
+let defaultProfile = home.appendingPathComponent("Library/Application Support/Codex")
+let defaultCodexHome = home.appendingPathComponent(".codex")
 private let launchDomain = "gui/\(getuid())"
 private let rendererModules = [
     "vial-core.js", "capsule-skin.js", "inline-fallback.js", "pulse-vial-bridge.js",
@@ -19,7 +19,7 @@ private let rendererModules = [
     "usage-core.js", "i18n-core.js", "i18n-locales.js", "home-studio-panel.js",
     "settings-panel.js", "i18n-ext-beta4.js", "settings-ext-beta4.js", "font-customizer.js", "smooth-caret.js", "motion-engine.js",
     "wallpaper-client.js", "wallpaper-settings-ui.js", "codex-wallpaper.cjs", "codex-mascot-roof.cjs", "codex-sidebar-running.cjs",
-    "codex-typing-effects.cjs", "codex-host-observer.cjs", "codex-runtime.cjs",
+    "codex-typing-effects.cjs", "codex-host-observer.cjs", "codex-context-card.cjs", "codex-runtime.cjs",
 ]
 private let payloadError = NSError(domain: service, code: 1, userInfo: [
     NSLocalizedDescriptionKey: "The Prism renderer resources are missing."
@@ -319,12 +319,12 @@ private final class RendererConnection {
         socket.cancel(with: .goingAway, reason: nil)
     }
 
-    func evaluate(_ expression: String) async throws -> Any? {
+    func evaluate(_ expression: String, awaitPromise: Bool = false) async throws -> Any? {
         nextID += 1
         let request: [String: Any] = [
             "id": nextID,
             "method": "Runtime.evaluate",
-            "params": ["expression": expression, "returnByValue": true],
+            "params": ["expression": expression, "returnByValue": true, "awaitPromise": awaitPromise],
         ]
         let data = try JSONSerialization.data(withJSONObject: request)
         try await socket.send(.string(String(decoding: data, as: UTF8.self)))
@@ -369,6 +369,17 @@ private final class Watcher {
         config.timeoutIntervalForResource = 20
         session = URLSession(configuration: config)
     }
+
+    func purgeSettings() async throws {
+        for target in try await targets() {
+            let connection = RendererConnection(target, session: session)
+            defer { connection.close() }
+            if try await connection.evaluate(LauncherDeployment.purgeRendererSettings, awaitPromise: true) as? Bool == true { return }
+        }
+        throw LauncherDeployment.purgeUnavailable()
+    }
+
+    func canPurgeSettings() async -> Bool { (try? await targets().isEmpty) == false }
 
     func sync(remove: Bool = false, inspectLayout: Bool = false, newTargetsOnly: Bool = false) async throws -> [[String: Any]] {
         let endpoints: [URL]
@@ -593,37 +604,6 @@ private func launchctl(_ arguments: [String]) throws {
     }
 }
 
-struct Installation {
-    let label: String
-    let profile: URL
-    let codexHome: URL
-
-    var propertyList: URL {
-        home.appendingPathComponent("Library/LaunchAgents/\(label).plist")
-    }
-
-    static let standard = Installation(label: service, profile: defaultProfile, codexHome: defaultCodexHome)
-
-    static func owned(profile: URL, codexHome: URL) -> Installation? {
-        if profile.standardizedFileURL.path == defaultProfile.path,
-           codexHome.standardizedFileURL.path == defaultCodexHome.path { return .standard }
-        return isolated(profile: profile, codexHome: codexHome)
-    }
-
-    static func isolated(profile: URL, codexHome: URL) -> Installation? {
-        let testRoot = profile.deletingLastPathComponent().resolvingSymlinksInPath()
-        let codexRoot = codexHome.deletingLastPathComponent().resolvingSymlinksInPath()
-        let temporary = URL(fileURLWithPath: "/tmp", isDirectory: true).resolvingSymlinksInPath()
-        guard testRoot.path == codexRoot.path, testRoot.deletingLastPathComponent().path == temporary.path,
-              testRoot.lastPathComponent.hasPrefix("codex-prism-login-"),
-              profile.lastPathComponent == "profile", codexHome.lastPathComponent == "codex" else {
-            return nil
-        }
-        let label = service + ".test." + testRoot.lastPathComponent
-        return Installation(label: label, profile: profile, codexHome: codexHome)
-    }
-}
-
 func install(_ installation: Installation, executable: URL) throws {
     let launchAgent = installation.propertyList
     let manager = FileManager.default
@@ -653,26 +633,27 @@ func install(_ installation: Installation, executable: URL) throws {
 }
 
 private func installLauncher(_ installation: Installation, in directory: URL) throws {
-    let lock = installation.propertyList.deletingPathExtension().appendingPathExtension("lock")
-    try LauncherDeployment.withInstallationLock(at: lock) {
+    try LauncherDeployment.withInstallationLock(at: installation.lock) {
         try LauncherDeployment.install(from: Bundle.main.bundleURL, in: directory) { executable in
             try install(installation, executable: executable)
         }
     }
 }
 
-private func uninstall(_ installation: Installation) async throws {
-    let launchAgent = installation.propertyList
-    let manager = FileManager.default
-    let job = launchDomain + "/" + installation.label
-    if (try? launchctl(["print", job])) != nil {
-        try launchctl(["bootout", job])
+private func uninstall(_ installation: Installation, purgeSettings: Bool) async throws {
+    try await LauncherDeployment.withInstallationLock(at: installation.lock) {
+        let launchAgent = installation.propertyList
+        let manager = FileManager.default
+        let job = launchDomain + "/" + installation.label
+        let watcher = Watcher(profile: installation.profile, codexHome: installation.codexHome)
+        if purgeSettings, !(await watcher.canPurgeSettings()) { throw LauncherDeployment.purgeUnavailable() }
+        if (try? launchctl(["print", job])) != nil { try launchctl(["bootout", job]) }
+        if manager.fileExists(atPath: launchAgent.path) { try manager.removeItem(at: launchAgent) }
+        _ = try await watcher.sync(remove: true)
+        if purgeSettings { try await watcher.purgeSettings() }
+        try installation.removeUpdateData()
+        try LauncherDeployment.removeLaunchers(in: installation.launcherDirectories)
     }
-    if manager.fileExists(atPath: launchAgent.path) {
-        try manager.removeItem(at: launchAgent)
-    }
-    let watcher = Watcher(profile: installation.profile, codexHome: installation.codexHome)
-    _ = try await watcher.sync(remove: true)
 }
 
 private func launchCodex() throws -> Bool {
@@ -741,16 +722,15 @@ private struct CodexPrism {
                 let output = try await watcher.sync(remove: arguments.first == "--remove", inspectLayout: true)
                 let data = try JSONSerialization.data(withJSONObject: output, options: .sortedKeys)
                 print(String(decoding: data, as: UTF8.self))
-            case "--install-isolated", "--uninstall-isolated":
+            case "--install-isolated", "--uninstall-isolated", "--purge-isolated":
                 guard let fixture = Installation.isolated(profile: profile, codexHome: codexHome) else {
                     throw NSError(domain: service, code: 4, userInfo: [
                         NSLocalizedDescriptionKey: "The command requires a dedicated temporary Codex test profile."
                     ])
                 }
                 if arguments.first == "--install-isolated" {
-                    let applications = profile.deletingLastPathComponent().appendingPathComponent("Applications", isDirectory: true)
-                    try installLauncher(fixture, in: applications)
-                } else { try await uninstall(fixture) }
+                    try installLauncher(fixture, in: fixture.launcherDirectories[0])
+                } else { try await uninstall(fixture, purgeSettings: arguments.first == "--purge-isolated") }
             default:
                 try await setup()
             }
@@ -783,8 +763,9 @@ private struct CodexPrism {
                     : "Prism is installed. Save your drafts, quit Codex, then open Prism for Codex in Applications.")
             }
         case .alertSecondButtonReturn:
-            try await uninstall(.standard)
-            show(chinese ? "Prism 已停用。" : "Prism has been disabled.")
+            guard let purgeSettings = LauncherDeployment.confirmUninstall(chinese: chinese) else { return }
+            try await uninstall(.standard, purgeSettings: purgeSettings)
+            show(chinese ? "Prism 已卸载。请从应用程序打开 Codex。" : "Prism was uninstalled. Open Codex from Applications.")
         default: break
         }
     }

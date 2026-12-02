@@ -21,7 +21,20 @@
     let anchorsDirty = true;
     let offset;
     let frame = 0;
-    const resize = new ResizeObserver(sync);
+    function schedule() {
+      if (frame) return;
+      const run = () => {
+        frame = 0;
+        const gate = globalThis.__codexPrismInputHot;
+        if (gate?.hot()) {
+          frame = requestAnimationFrame(run);
+          return;
+        }
+        sync();
+      };
+      frame = requestAnimationFrame(run);
+    }
+    const resize = new ResizeObserver(schedule);
     const mutations = new MutationObserver(records => {
       const anchorsChanged = records.some(record => {
         if (record.type === 'attributes') {
@@ -34,10 +47,7 @@
       if (frame || (!anchorsChanged && !records.some(record => record.target.matches?.(hostSelector) ||
         [...observed].some(node => node.contains(record.target) ||
           (record.type === 'attributes' && record.target.contains(node)))))) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        sync();
-      });
+      schedule();
     });
 
     function discoverAnchors() {
@@ -60,7 +70,7 @@
       const box = composer.getBoundingClientRect();
       let top = box.top;
       for (const node of observed) {
-        if (!node.checkVisibility({ visibilityProperty: true }) || node.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+        if (node.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
         const rect = node.getBoundingClientRect();
         if (rect.height > 0 && rect.right > box.left && rect.left < box.right) top = Math.min(top, rect.top);
       }
@@ -79,14 +89,14 @@
     resize.observe(composer);
     mutations.observe(scope, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['hidden', 'aria-hidden', 'inert', ...anchorAttributes] });
-    sync();
+    schedule();
     function dispose() {
       resize.disconnect();
       mutations.disconnect();
       if (frame) cancelAnimationFrame(frame);
       stage.style.removeProperty(offsetProperty);
     }
-    return { sync() { anchorsDirty = true; sync(); }, dispose };
+    return { sync() { anchorsDirty = true; schedule(); }, dispose };
   }
 
   globalThis.__codexPrismCreateMascots = ({ get, editorSelector, getHost, getModel, isStreaming, getYield, motionReduced }) => {
@@ -133,12 +143,8 @@
     function move(composer) {
       const fromAnchor = stage.parentElement;
       if (fromAnchor === composer && hop()?.getTransitionState().phase !== 'dive-flip-out') return;
-      if (motionReduced()) hop()?.cancelForStage(stage);
-      const transition = hop()?.runMascotHopTransition({
-        ...motionOptions(), fromAnchor, toAnchor: composer,
-        onCommitAnchor: () => getHost()?.composer === composer && composer.isConnected && anchor(composer),
-      });
-      if (!transition?.animated && fromAnchor !== composer) anchor(composer);
+      hop()?.cancelForStage(stage);
+      if (fromAnchor !== composer) anchor(composer);
     }
 
     function mount() {
@@ -172,7 +178,12 @@
         inputFrame = 0;
         const tail = pendingTail;
         pendingTail = undefined;
-        if (owner === stage?.parentElement && editor.contains(document.activeElement) && !motionReduced()) rig?.onUserType(tail);
+        const draw = () => {
+          if (owner === stage?.parentElement && editor.contains(document.activeElement) && !motionReduced()) rig?.onUserType(tail);
+        };
+        const gate = globalThis.__codexPrismInputHot;
+        if (gate?.hot()) gate.whenCool(draw);
+        else draw();
       });
     }
 

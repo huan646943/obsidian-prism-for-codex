@@ -160,7 +160,7 @@ html[data-prism-codex] [data-user-message-bubble] { --color-text-user-message: v
 [data-ag-cs-theme=dark][data-ag-prism-wallpaper=on] [data-user-message-bubble] {
   --prism-bubble: color-mix(in srgb, var(--prism-content), var(--prism-ink) 8%);
 }
-html[data-prism-codex] [data-turn-response] { --color-text: var(--prism-ink); line-height: 1.7; }
+html[data-prism-codex] [data-turn-response] { --color-text: var(--prism-ink); }
 html[data-prism-codex] [data-turn-response] pre {
   background: var(--prism-card); font-family: var(--ag-cs-mono-stack);
   box-shadow: 0 0 0 1px var(--prism-edge);

@@ -48,13 +48,14 @@
 
   function createSmoothCaretController({
     isDestroyed, isEnabled, setAttrIfChanged, runGuardedMut,
-    limitBlockHeight = false, usesNativeCaret,
+    limitBlockHeight = false, usesNativeCaret, focusedEditorOnly = false,
     editorSelector = '[data-testid="agent-input-box"] [contenteditable="true"]',
   }) {
     let tm = null, raf = 0, blinkAt = 0;
     let pTyp = false, pRef = false, pScr = false;
     let mEpoch = 1, sEpoch = 1, edList = [], scanAt = 0;
     const mCache = newWM(), prevSt = newWM(), cNode = newWM(), sigCache = newWM();
+    let renderedEditor, renderedHost, renderedCaret;
     let eCache = newWM();
     const isDead = () => isDestroyed() || !isEnabled();
     const cAF = () => { if (raf && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(raf); raf = 0; } };
@@ -95,12 +96,20 @@
       return false;
     };
 
+    function clearFocusedCaret() {
+      rmAttr(renderedEditor, A_CARET);
+      rmAttr(renderedHost, A_HOST);
+      renderedCaret?.remove();
+      renderedEditor = renderedHost = renderedCaret = null;
+    }
+
     function teardown() {
       if (tm) { clearTimeout(tm); tm = null; }
       cAF();
       blinkAt = scanAt = 0;
       pTyp = pRef = pScr = false;
       edList = [];
+      if (focusedEditorOnly) { clearFocusedCaret(); return; }
       const doc = getDoc();
       if (!doc) return;
       doc.querySelectorAll(S_CARET).forEach((n) => n.remove());
@@ -250,6 +259,10 @@
     }
 
     function resolveEditors(doc, ae, refresh) {
+      if (focusedEditorOnly) {
+        const editor = ae?.closest?.(editorSelector);
+        return editor ? [editor] : [];
+      }
       const now = Date.now();
       if (!refresh && edList.length && now - scanAt < 1200 && edList.every((e) => e && e.isConnected !== false) && (!(ae?.isContentEditable || ae?.getAttribute?.('contenteditable') === 'true') || edList.includes(ae))) return edList;
       edList = [...doc.querySelectorAll(editorSelector)];
@@ -311,6 +324,7 @@
       runGuardedMut(() => {
         const dpr = (typeof window < 'u' && +window.devicePixelRatio) || 1;
         for (const [ed, host, focused, measured, hostRect, cl, ct, sl, st, empty, scrolledOnly] of snapList) {
+          if (focusedEditorOnly && (renderedEditor !== ed || renderedHost !== host)) clearFocusedCaret();
           setAttrIfChanged(host, A_HOST, '1');
           let caret = cNode.get(host);
           if (!caret || caret.parentElement !== host) caret = host.querySelector(S_CARET);
@@ -322,6 +336,11 @@
             host.appendChild(caret);
           }
           cNode.set(host, caret);
+          if (focusedEditorOnly) {
+            renderedEditor = ed;
+            renderedHost = host;
+            renderedCaret = caret;
+          }
           if (!focused || !measured?.collapsed || !hostRect) { rmAttr(caret, A_VIS); rmAttr(ed, A_CARET); continue; }
 
           const x = snapDevicePx(measured.left - hostRect.left - cl + sl, dpr);
@@ -362,7 +381,16 @@
       if (isDead()) return;
       pTyp ||= !!isTyping; pRef ||= !!refresh; pScr ||= !!isScroll;
       if (raf && !immediate) return;
-      const run = () => { const t = pTyp, r = pRef, s = pScr; pTyp = pRef = pScr = false; sync(t, r, s); };
+      const run = () => {
+        if (!immediate && globalThis.__codexPrismInputHot?.hot()) {
+          raf = rAF(run);
+          return;
+        }
+        raf = 0;
+        const t = pTyp, r = pRef, s = pScr;
+        pTyp = pRef = pScr = false;
+        sync(t, r, s);
+      };
       if (immediate) {
         cAF();
         run();

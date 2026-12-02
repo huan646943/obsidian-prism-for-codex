@@ -8,7 +8,7 @@ Run `node scripts/build-codex-macos.mjs` on macOS 13 or later with Xcode Command
 
 Open **Prism for Codex** directly from the DMG and choose **Install and launch**. The installer copies the verified launcher into Applications and registers the watcher to use that copy. It falls back to the current user's Applications folder when the system location is unavailable. The DMG can then be ejected.
 
-Save any drafts and quit running Codex windows before launching. Start future Prism-enabled sessions from the installed launcher. Choose **Uninstall** there to unregister the watcher and remove its visual layer.
+Save any drafts and quit running Codex windows before launching. Start future Prism-enabled sessions from the installed launcher. Choose **Uninstall** there to remove the launcher, watcher, and update cache. Leave the Codex window launched through Prism open if you also want to clear Prism settings and the imported wallpaper cache. Your Codex chats, settings, and original wallpaper files are preserved.
 
 ## Codex host integration
 

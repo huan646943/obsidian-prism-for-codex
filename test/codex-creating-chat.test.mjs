@@ -329,7 +329,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'conv-aura.js', 'prism-rim-canvas.js', 'usage-core.js', 'i18n-core.js', 'i18n-locales.js', 'home-studio-panel.js',
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
-    'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs',
+    'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs', 'src/compat/codex-context-card.cjs',
     'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
@@ -497,6 +497,28 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate("window.rendererErrors = []; window.addEventListener('error', event => rendererErrors.push(event.message))");
   await mountBundle();
   assert.equal(await evaluate('Boolean(window.__codexPrism)'), true, JSON.stringify(await evaluate('rendererErrors')));
+  await t.test('promoting a pending turn leaves the native transcript height and bottom position intact', async () => {
+    const result = await evaluate(`(async () => {
+      const scroll = document.createElement('div');
+      scroll.style.cssText = 'height:120px;overflow:auto;font:14px/20px system-ui';
+      const transcript = document.createElement('div');
+      const turn = document.createElement('div');
+      turn.textContent = Array(20).fill('Test reply').join('\u00a0\u00a0 ');
+      turn.style.width = '180px';
+      transcript.append(turn);
+      scroll.append(transcript);
+      document.body.append(scroll);
+      try {
+        scroll.scrollTop = scroll.scrollHeight;
+        const before = {height:scroll.scrollHeight, top:scroll.scrollTop, text:getComputedStyle(turn).lineHeight};
+        turn.dataset.turnResponse = '';
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const after = {height:scroll.scrollHeight, top:scroll.scrollTop, text:getComputedStyle(turn).lineHeight};
+        return {before, after};
+      } finally { scroll.remove(); }
+    })()`);
+    assert.deepEqual(result.after, result.before);
+  });
   await t.test('messages and composer placeholders stay readable across palettes', async () => {
     const samples = await evaluate(`(() => {
       const iframe = document.createElement('iframe');
@@ -946,6 +968,51 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.equal(metrics.typing, 1, 'the pet reacts once to a burst in the same frame');
     assert.equal(metrics.beforePaint, 0, 'toolbar changes are batched outside the send microtasks');
     assert.ok(metrics.modelReads <= 1 && metrics.stopStyled, JSON.stringify(metrics));
+  });
+  await t.test('Enter sends and queues without scanning the conversation for caret nodes', async () => {
+    await evaluate(`(() => {
+      const editor = document.querySelector('[data-prism-codex-composer] [contenteditable="true"]');
+      const history = document.createElement('section');
+      history.hidden = true;
+      for (let i = 0; i < 550; i++) history.append(document.createElement('article'));
+      document.body.append(history);
+      const controller = new AbortController();
+      const originalQuery = document.querySelectorAll;
+      const results = { sends: 0, queued: 0, scans: 0 };
+      document.querySelectorAll = function (selector) {
+        if (/smooth-caret|caret-host|contenteditable/.test(selector)) results.scans++;
+        return originalQuery.call(this, selector);
+      };
+      editor.addEventListener('keydown', event => {
+        if (!event.isTrusted || event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        if (results.sends) results.queued++;
+        else results.sends++;
+        editor.blur();
+        editor.focus();
+      }, { signal: controller.signal });
+      window.enterFixture = { results, cleanup() {
+        controller.abort();
+        delete document.querySelectorAll;
+        history.remove();
+        delete window.enterFixture;
+      } };
+      editor.focus();
+    })()`);
+    try {
+      const nextFrame = () => evaluate('new Promise(resolve => requestAnimationFrame(resolve))');
+      await nextFrame();
+      await evaluate('enterFixture.results.scans = 0');
+      assert.equal(await evaluate(`document.activeElement?.matches('[data-ag-cs-smooth-caret="1"]')`), true);
+      for (let index = 0; index < 4; index++) {
+        await key('Enter', 13);
+        await nextFrame();
+      }
+      assert.deepEqual(await evaluate('enterFixture.results'), { sends: 1, queued: 3, scans: 0 });
+      assert.equal(await evaluate(`document.activeElement?.matches('[data-ag-cs-smooth-caret="1"]')`), true);
+    } finally {
+      await evaluate('enterFixture.cleanup()');
+    }
   });
   const petCanvases = `(() => [...document.querySelectorAll('[data-prism-codex-pets] .ag-v2-mascot-canvas')]
     .map(canvas => [canvas.getBoundingClientRect().width, canvas.getBoundingClientRect().height, canvas.width, canvas.height]))()`;
@@ -2539,8 +2606,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await finishFrame();
     assert.equal(await count(), 0, 'IME preedit is quiet');
     await send('Input.insertText', { text: '中' });
-    await finishFrame();
-    assert.equal(await count(), 7, 'confirmed IME text produces one burst');
+    await waitFor(`document.querySelectorAll('${particles}').length === 7`, 'confirmed IME text produces one burst after the input settles');
     assert.match(await evaluate('document.activeElement.textContent'), /中/);
     await delay(500);
     await send('Input.imeSetComposition', { text: 'test', selectionStart: 4, selectionEnd: 4 });
@@ -2548,8 +2614,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await finishFrame();
     assert.equal(await count(), 0, 'canceling IME preedit remains quiet');
     await send('Input.insertText', { text: 'x' });
-    await finishFrame();
-    assert.equal(await count(), 7, 'ordinary typing works again after canceling IME preedit');
+    await waitFor(`document.querySelectorAll('${particles}').length === 7`, 'ordinary typing works again after canceling IME preedit');
     await delay(500);
     await key('Backspace', 8);
     assert.equal(await count(), 0, 'deleting never produces a burst');

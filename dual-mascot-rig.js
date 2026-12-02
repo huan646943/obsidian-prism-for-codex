@@ -1301,7 +1301,7 @@
 
     let tickIdx = 0;
     let disposed = false;
-    let parked = false;
+    let parked = false, motionHeld = false;
     let vramReclaimed = false;
     const isHostDetached = () => !!(hostEl?.isConnected === false);
     const isVramSleepState = () => Boolean(disposed || parked || isDocHidden() || isHostSleeping() || isHostDetached());
@@ -2565,6 +2565,7 @@
       return [lv, lv > 0 ? clamp(round(-dx / 75), -2, 2) : 0];
     };
     const renderAllFrames = (now = nowMs()) => {
+      if (motionHeld) return;
       if (isVramSleepState()) { reclaimStageVram(); return; }
       restoreStageVram();
       syncStageDpr();
@@ -3749,7 +3750,7 @@
     const faceToward = (from, to) => (!from || !to || to.x >= from.x ? 'right' : 'left');
 
     const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
-    const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && (dozing || !inTrans())) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
+    const isHbPaused = (now = nowMs()) => motionHeld || isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && (dozing || !inTrans())) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
@@ -4448,6 +4449,17 @@
         };
       },
       getDebugState() { const snap = this.getLayoutSnapshot(); return { ...snap, habitat: { ...snap.habitat, preview: habitatPreview } }; },
+      holdMotion() {
+        if (disposed || motionHeld) return;
+        motionHeld = true;
+        syncHeartbeat();
+      },
+      releaseMotion() {
+        if (disposed || !motionHeld) return;
+        motionHeld = false;
+        syncHeartbeat();
+        if (canDrawNow()) renderAllFrames();
+      },
       park(on = true) { if (!disposed) { parked = !!on; syncVis(); } },
       resume() { if (!disposed) { parked = false; syncHeartbeat(); if (canDrawNow()) renderAllFrames(); } },
       syncPowerState: syncPwr, getHopBridge: getHopApi, destroy() { this.dispose(); },

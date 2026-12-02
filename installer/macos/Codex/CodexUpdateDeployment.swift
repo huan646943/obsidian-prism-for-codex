@@ -10,6 +10,20 @@ extension Installation {
             : profile.deletingLastPathComponent().appendingPathComponent("Prism Updates", isDirectory: true)
     }
 
+    func removeUpdateData() throws {
+        let manager = FileManager.default
+        let directory = updatesDirectory
+        if manager.fileExists(atPath: directory.path) {
+            if label == Self.standard.label,
+               try directory.deletingLastPathComponent().resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                throw CodexUpdateManifest.failure("invalid-update-directory")
+            }
+            try manager.removeItem(at: directory)
+        }
+        let domain = label + ".updates"
+        UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
+    }
+
     @MainActor
     func hostIsRunning() -> Bool {
         if !NSRunningApplication.runningApplications(withBundleIdentifier: hostID).isEmpty { return true }
@@ -65,8 +79,8 @@ func applyStagedUpdate(_ installation: Installation) throws {
     guard current.deletingLastPathComponent().resolvingSymlinksInPath() == directory.resolvingSymlinksInPath() else {
         throw CodexUpdateManifest.failure("launcher-not-installed")
     }
-    let lock = installation.propertyList.deletingPathExtension().appendingPathExtension("lock")
-    try LauncherDeployment.withInstallationLock(at: lock) {
+    try LauncherDeployment.withInstallationLock(at: installation.lock) {
+        guard FileManager.default.fileExists(atPath: installation.propertyList.path) else { return }
         guard !installation.hostIsRunning() else { return }
         var registrationAttempted = false
         do {

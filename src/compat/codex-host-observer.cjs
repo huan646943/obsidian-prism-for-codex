@@ -8,13 +8,44 @@
   const localThreadId = value => localThreadPattern.exec(value)?.[1].toLowerCase() ?? null;
   globalThis.__codexPrismLocalThreadId = localThreadId;
   const identityAttributes = new Set([portalAttribute, selectedAttribute, threadAttribute]);
+  let composingEditor = null;
+  let until = 0;
+  const inputHot = {
+    hot() { return composingEditor?.isConnected === true || performance.now() < until; },
+    poke(ms = 48) {
+      const next = performance.now() + ms;
+      if (next > until) until = next;
+    },
+    whenCool(run) {
+      if (!this.hot()) run();
+      else requestAnimationFrame(() => this.whenCool(run));
+    },
+  };
+  globalThis.__codexPrismInputHot = inputHot;
 
-  globalThis.__codexPrismObserveHost = ({ getHost, hostAnchors, threadSelector, refresh }) => {
+  globalThis.__codexPrismObserveHost = ({ getHost, hostAnchors, threadSelector, editorSelector, refresh }) => {
     let frame = 0;
     let candidate = null;
     let deferred;
+    const editorTarget = target => {
+      const element = target?.nodeType === 1 ? target : target?.parentElement;
+      return Boolean(element?.closest?.(editorSelector));
+    };
+    const listeners = new AbortController();
+    const capture = { capture: true, signal: listeners.signal };
+    document.addEventListener('compositionstart', event => {
+      if (editorTarget(event.target)) composingEditor = event.target;
+    }, capture);
+    function finishComposition(event) {
+      if (event.target !== composingEditor) return;
+      composingEditor = null;
+      inputHot.poke();
+    }
+    document.addEventListener('compositionend', finishComposition, capture);
+    document.addEventListener('focusout', finishComposition, capture);
 
     const hostChanged = records => records.some(record => {
+      if (editorTarget(record.target) && (record.type !== 'attributes' || !identityAttributes.has(record.attributeName))) return false;
       if (record.type === 'attributes') {
         if (record.attributeName === 'aria-selected' || record.attributeName === 'data-tab-id') {
           return getHost()?.composer.closest('[data-app-shell-tab-panel-controller="right"], [data-app-shell-focus-area="right-panel"]') &&
@@ -22,9 +53,9 @@
         }
         return record.attributeName !== 'data-app-action-sidebar-thread-id' || record.target.matches(threadSelector);
       }
-      return record.target.closest?.('[data-app-navigation-rail]') ||
-        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE &&
-          (node.matches(hostAnchors) || node.querySelector(hostAnchors)));
+      if (record.target.closest?.('[data-app-navigation-rail]')) return true;
+      return [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE &&
+        (node.matches(hostAnchors) || node.querySelector(hostAnchors)));
     });
 
     function identifySwitch(records) {
@@ -80,6 +111,9 @@
       deferUsage(id, current) { deferred = { id, current }; },
       beginRefresh,
       disconnect() {
+        listeners.abort();
+        composingEditor = null;
+        until = 0;
         observer.disconnect();
         beginRefresh();
       },

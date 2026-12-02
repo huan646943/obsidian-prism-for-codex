@@ -88,7 +88,7 @@ The universal installer runs on Apple Silicon and Intel with macOS 13 or later a
 
 1. Open `Prism-for-Codex-macOS-universal.dmg` and double-click **Prism for Codex**.
 2. Choose **Install and launch**. The installer copies itself to Applications, enables its background service, and opens Codex. Save your drafts and quit Codex first if it is already open.
-3. Eject the DMG after installation. Use the installed launcher for future sessions, or choose **Uninstall** there to turn off Prism.
+3. Eject the DMG after installation. Use the installed launcher for future sessions. Choose **Uninstall** there to remove the Prism launcher, background service, and update cache. You can keep or clear Prism settings and imported wallpaper. Your Codex chats and settings are preserved.
 
 ### Build from source
 

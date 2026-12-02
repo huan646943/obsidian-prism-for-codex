@@ -112,7 +112,7 @@
     '[data-app-shell-tab-panel-controller="right"], [data-app-shell-tab-strip-controller="right"], [data-new-tab-scroll-root]',
   ].join(',');
   const hostChanges = root.__codexPrismObserveHost({
-    getHost: () => state, hostAnchors, threadSelector, refresh,
+    getHost: () => state, hostAnchors, threadSelector, editorSelector, refresh,
   });
   function setAttr(el, name, value) {
     if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
@@ -149,7 +149,7 @@
   function resolveHost() {
     const selectedId = localThreadId(document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id'));
     const editors = [...document.querySelectorAll(editorSelector)].filter(el =>
-      !el.closest('[inert], [aria-hidden="true"]') && el.getBoundingClientRect().height > 0);
+      !el.closest('[hidden], [inert], [aria-hidden="true"]') && el.getBoundingClientRect().height > 0);
     const focusedComposer = document.activeElement?.closest('[data-composer-body]');
     const editor = editors.find(el => el.closest('[data-composer-body]') === focusedComposer)
       || (selectedId && editors.find(el => {
@@ -226,6 +226,48 @@
     isHostRunning: isStreaming,
   });
 
+  let runningVisual = 0;
+  let motionHolds = 0;
+  let motionReleaseFrame = 0;
+  let switchHoldTimer = 0;
+  function holdMotion() {
+    motionHolds += 1;
+    if (motionHolds !== 1) return;
+    if (motionReleaseFrame) { cancelAnimationFrame(motionReleaseFrame); motionReleaseFrame = 0; }
+    pets.rig?.holdMotion?.();
+    aura.holdMotion?.();
+    rim.cancelPendingRaf?.();
+  }
+  function releaseMotion() {
+    if (!motionHolds) return;
+    motionHolds -= 1;
+    if (motionHolds || motionReleaseFrame) return;
+    motionReleaseFrame = requestAnimationFrame(() => {
+      motionReleaseFrame = requestAnimationFrame(() => {
+        motionReleaseFrame = 0;
+        if (motionHolds || destroyed) return;
+        pets.rig?.releaseMotion?.();
+        aura.releaseMotion?.();
+      });
+    });
+  }
+  function armSwitchHold() {
+    if (switchHoldTimer) clearTimeout(switchHoldTimer);
+    else holdMotion();
+    switchHoldTimer = setTimeout(() => { switchHoldTimer = 0; releaseMotion(); }, 480);
+  }
+  function finishSwitchHold() {
+    if (!switchHoldTimer) return;
+    clearTimeout(switchHoldTimer);
+    switchHoldTimer = 0;
+    releaseMotion();
+  }
+  function onSwitchPointerDown(event) {
+    if (event.button !== 0) return;
+    const row = event.target?.closest?.('[data-app-action-sidebar-thread-row]');
+    if (!row || row.getAttribute('data-app-action-sidebar-thread-selected') === 'true') return;
+    armSwitchHold();
+  }
   function syncRunning() {
     const next = state?.trailing?.querySelector('button:is([aria-label="Stop"], [aria-label="停止"], [aria-label="停止生成"])') || null;
     if (next !== stopButton) {
@@ -239,9 +281,18 @@
     settings.syncWallpaperAnswering(running);
     if (running === renderedRunning) return;
     renderedRunning = running;
-    pets.rig?.setState({ streaming: running });
-    pets.rig?.notify?.(running ? 'send' : 'aura-complete');
-    aura.sync();
+    const token = ++runningVisual;
+    holdMotion();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      try {
+        if (token !== runningVisual || destroyed || isStreaming() !== running) return;
+        pets.rig?.setState({ streaming: running });
+        pets.rig?.notify?.(running ? 'send' : 'aura-complete');
+        aura.sync();
+      } finally {
+        releaseMotion();
+      }
+    }));
   }
 
   function syncModelAction() {
@@ -279,14 +330,19 @@
     }
   }
   const onReducedMotionChange = () => applyPreferences();
+  function flushComposer() {
+    composerFrame = 0;
+    if (root.__codexPrismInputHot?.hot()) {
+      composerFrame = requestAnimationFrame(flushComposer);
+      return;
+    }
+    syncRunning();
+    syncModelAction();
+  }
   const composerObserver = new MutationObserver(records => {
     if (composerFrame || records.every(record => record.type === 'childList' &&
       [...record.addedNodes, ...record.removedNodes].every(node => node === stopSquare))) return;
-    composerFrame = requestAnimationFrame(() => {
-      composerFrame = 0;
-      syncRunning();
-      syncModelAction();
-    });
+    composerFrame = requestAnimationFrame(flushComposer);
   });
 
   const rim = root.__agPrismRimCanvas.createPrismRimCanvasController({
@@ -391,124 +447,11 @@
   }
 
   const contextButton = 'button[data-card="context"]';
-  const statisticsButton = 'button[data-card]';
-  const contextSkin = `
-    :host([data-prism-codex-context]) .bar > :is([data-card="five"], [data-card="week"], [data-card="speed"]) {
-      display: none !important;
-    }
-    :host([data-prism-codex-context]) .bar > button[data-card="cache"] {
-      flex: none !important; max-width: none !important; opacity: 1 !important; transform: none !important;
-      padding: 0 4px !important; gap: 4px !important; margin-inline-start: 0 !important; pointer-events: auto !important;
-    }
-    :host([data-prism-codex-context]) .bar > button[data-card="cache"]::before { content: none !important; }
-    :host([data-prism-codex-context]) .bar > button[data-card="context"] {
-      display: inline-flex !important; justify-content: center !important; gap: 4px !important;
-      width: 47px !important; min-width: 47px !important; max-width: 47px !important;
-      box-sizing: border-box; border-radius: 6px !important; padding: 0 3px !important;
-      margin-inline-start: 0 !important;
-    }
-    :host([data-prism-codex-context]) .bar > button[data-card="context"] >
-      :is(.chip-minibar, .pv-cb, .context-label) { display: none !important; }
-    :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-ring {
-      display: inline-block !important; transform: none !important;
-      mask-image: radial-gradient(circle closest-side, transparent calc(100% - 2.25px), #000 calc(100% - 1.75px));
-    }
-    :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-ring::after {
-      content: none;
-    }
-    :host([data-prism-codex-context]) .bar > button[data-card="context"] > #context-percent {
-      min-width: 4ch; max-width: none !important; flex: none !important;
-      opacity: 1 !important; transform: none !important; text-align: start;
-    }
-    :host([data-prism-codex-context]) .bar > button:is([data-card="cache"], [data-card="context"]):focus-visible {
-      outline: 1px solid var(--prism-accent, #3186ff); outline-offset: 2px;
-    }
-  `;
-
-  function prepareContextButton(bar) {
-    const shadow = bar.shadowRoot;
-    const button = shadow?.querySelector(contextButton);
-    if (!button || bar.hasAttribute('data-prism-codex-context')) return;
-    nativePopoverObserver.observe(shadow.getElementById('context-card'), { attributes: true, attributeFilter: ['hidden', 'inert'] });
-    const ring = button.querySelector('#context-ring');
-    ring.setAttribute('aria-hidden', 'true');
-    ring.style.setProperty('--used-angle', '0deg');
-    const label = button.querySelector('.context-label');
-    label.id = 'prism-codex-context-label';
-    label.textContent = shadow.querySelector('[data-fb-i18n="ctxHeading"]').textContent;
-    label.setAttribute('data-fb-i18n', 'ctxHeading');
-    button.setAttribute('aria-labelledby', label.id + ' context-percent');
-    for (const trigger of shadow.querySelectorAll(statisticsButton)) {
-      trigger.setAttribute('aria-controls', 'context-card');
-    }
-    shadow.getElementById('context-percent').textContent = '\u2014';
-    const style = document.createElement('style');
-    style.textContent = contextSkin;
-    shadow.append(style);
-    bar.setAttribute('data-prism-codex-context', '');
-    shadow.addEventListener('click', event => {
-      const trigger = event.target.closest?.(statisticsButton);
-      const previous = shadow.querySelector(statisticsButton + '[aria-expanded="true"]');
-      if (!trigger || !previous || trigger === previous || shadow.getElementById('context-card').hidden) return;
-      event.stopImmediatePropagation();
-      previous.setAttribute('aria-expanded', 'false');
-      trigger.setAttribute('aria-expanded', 'true');
-    }, true);
-    for (const type of ['keydown', 'keyup']) {
-      shadow.addEventListener(type, event => {
-        const trigger = event.target.closest?.(statisticsButton);
-        if (!trigger || (event.key !== 'Enter' && event.key !== ' ')) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if ((event.key === 'Enter' && type === 'keydown' && !event.repeat) ||
-            (event.key === ' ' && type === 'keyup')) trigger.click();
-      });
-    }
-  }
-
-  function activeStatistics() {
-    const bar = telemetry?.getPrimaryBar();
-    const button = bar?.shadowRoot?.querySelector(statisticsButton + '[aria-expanded="true"]');
-    return button ? { bar, button } : null;
-  }
-  function closeStatistics() {
-    const active = activeStatistics();
-    if (!active) return;
-    const { bar, button } = active;
-    telemetry.dismissCards();
-    if (document.activeElement === bar) {
-      const trigger = !button.hidden && button.offsetWidth ? button : bar.shadowRoot.querySelector(contextButton);
-      trigger?.focus({ preventScroll: true });
-    }
-  }
-
-  function onStatisticsKey(event) {
-    if (permissionWarning || event.key !== 'Escape') return;
-    const active = activeStatistics();
-    if (!active) return;
-    if (event.composedPath().includes(active.bar)) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    closeStatistics();
-  }
-  function onStatisticsOutside(event) {
-    if (event.type === 'click' && event.detail !== 0) return;
-    const active = activeStatistics();
-    const path = event.composedPath();
-    if (!active || path.includes(active.bar)) return;
-    const selectingPermissions = path.some(node => node.matches?.(permissionsControl));
-    suspendedStatistics = permissionWarning || selectingPermissions ? active.button : null;
-    telemetry.dismissCards();
-  }
-
-  function parkStatisticsCard(bar, parked) {
-    const card = bar?.shadowRoot?.getElementById('context-card');
-    if (!card) return;
-    card.inert = parked;
-    if (parked) card.style.setProperty('visibility', 'hidden', 'important');
-    else card.style.removeProperty('visibility');
-  }
+  const { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside, parkStatisticsCard } =
+    root.__codexPrismCreateContextCard({
+      contextButton, permissionsControl, nativePopoverObserver, getTelemetry: () => telemetry,
+      hasPermissionWarning: () => permissionWarning, setSuspendedStatistics: button => { suspendedStatistics = button; },
+    });
   function syncPermissionWarning() {
     const scope = state.surface.closest('[data-app-shell-main-surface]') || state.surface;
     const visible = [...scope.querySelectorAll(warningLink)].some(link =>
@@ -680,6 +623,7 @@
     ripple.sync();
     aura.sync();
     rim.rescanNow();
+    finishSwitchHold();
     return state?.id ?? null;
   }
 
@@ -760,6 +704,8 @@
       document.removeEventListener('input', pets.onInput);
       document.removeEventListener('keydown', onStatisticsKey, true);
       document.removeEventListener('pointerdown', onStatisticsOutside, true);
+      document.removeEventListener('pointerdown', onSwitchPointerDown, true);
+      if (switchHoldTimer) clearTimeout(switchHoldTimer);
       document.removeEventListener('click', onStatisticsOutside, true);
       reducedMotion.removeEventListener('change', onReducedMotionChange);
       for (const menu of document.querySelectorAll(`[${modelMenuAttribute}]`)) menu.removeAttribute(modelMenuAttribute);
@@ -784,6 +730,7 @@
   document.addEventListener('input', pets.onInput);
   document.addEventListener('keydown', onStatisticsKey, true);
   document.addEventListener('pointerdown', onStatisticsOutside, true);
+  document.addEventListener('pointerdown', onSwitchPointerDown, true);
   document.addEventListener('click', onStatisticsOutside, true);
   reducedMotion.addEventListener('change', onReducedMotionChange);
   root.addEventListener('pointermove', rim.onPointerMove, rimPointerOptions);

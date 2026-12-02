@@ -88,7 +88,7 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.4
 
 1. 打开 `Prism-for-Codex-macOS-universal.dmg`，双击 **Prism for Codex**。
 2. 点击 **安装并启动**。安装器会复制到应用程序目录、启用后台服务并打开 Codex。如果 Codex 已在运行，请先保存草稿并退出。
-3. 安装后可以弹出 DMG。以后从应用程序里的 **Prism for Codex** 打开，或在同一安装器里选择 **卸载** 来停用 Prism。
+3. 安装后可以弹出 DMG。以后从应用程序打开 **Prism for Codex**。在启动器选择 **卸载** 会移除 Prism 启动器、后台服务和更新缓存，可选择是否保留 Prism 设置和已导入壁纸。Codex 的会话和设置会保留。
 
 ### 从源码构建
 

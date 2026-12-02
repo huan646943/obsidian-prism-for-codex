@@ -262,7 +262,7 @@
       return editor.getAttribute('aria-expanded') === 'true' && popup && document.getElementById(popup)?.getAttribute('role') === 'listbox';
     };
     const caret = root.__agPrismSmoothCaret.createSmoothCaretController({
-      limitBlockHeight: true, usesNativeCaret, editorSelector, isDestroyed: () => false, isEnabled: caretEnabled,
+      limitBlockHeight: true, focusedEditorOnly: true, usesNativeCaret, editorSelector, isDestroyed: () => false, isEnabled: caretEnabled,
       setAttrIfChanged: (element, attr, value) => {
         if (element.getAttribute(attr) !== value) element.setAttribute(attr, value);
       },
