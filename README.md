@@ -20,10 +20,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
   <img src="assets/codex/showcase/themes.jpg" width="100%" alt="四套主题下的 Codex 首页" />
 </p>
 
-对话页使用同一套配色。消息、输入框和宠物都落在对应的冷色或暖色表面上。
+浅色对话页是 **白昼冷晶** 和 **暖白画册**。消息落在浅色卡片上，正文和输入框跟着这套表面走。
 
 <p align="center">
-  <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="四套主题下的 Codex 对话页" />
+  <img src="assets/codex/showcase/conv-light-crystal.jpg" width="49%" alt="白昼冷晶下的对话页" />
+  <img src="assets/codex/showcase/conv-light-alabaster.jpg" width="49%" alt="暖白画册下的对话页" />
 </p>
 
 正在回答时，输入框是彩虹描边，停止按钮收成圆环，像素宠物停在输入框上。

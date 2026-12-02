@@ -20,10 +20,11 @@ A new home screen uses the Studio layout: sessions, tokens, the usual model, and
   <img src="assets/codex/showcase/themes.jpg" width="100%" alt="Codex home screen in four themes" />
 </p>
 
-The conversation screen uses the same four surfaces. Messages, the composer, and the companions sit on the cool or warm background.
+The light conversation screen is **Daylight Crystal** and **Warm Alabaster**. Messages sit on a light card, and the body text and composer follow that surface.
 
 <p align="center">
-  <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="Codex conversations in four themes" />
+  <img src="assets/codex/showcase/conv-light-crystal.jpg" width="49%" alt="Conversation in Daylight Crystal" />
+  <img src="assets/codex/showcase/conv-light-alabaster.jpg" width="49%" alt="Conversation in Warm Alabaster" />
 </p>
 
 While Codex is answering, the composer takes a rainbow edge, the stop button becomes a ring, and the companions sit on the composer.
