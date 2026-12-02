@@ -10,54 +10,53 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 </div>
 
-## Features
+## Themes
 
-### Home Studio
+Two dark palettes and two light surfaces, shown here without a wallpaper. In Codex dark mode, switch **Obsidian** and **Alabaster**. In Codex light mode, switch **Daylight Crystal** and **Warm Alabaster**.
 
-View recent activity, model usage, and available quotas from the home screen.
+A new home screen uses the Studio layout: sessions, tokens, the usual model, and recent activity. The composer, bottom glow, and pixel companions follow the active theme.
 
-| Obsidian | Daylight Crystal |
-| :---: | :---: |
-| [![Obsidian home screen with the usage overview and activity heatmap](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![Daylight Crystal home screen with the usage overview and activity heatmap](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/themes.jpg" width="100%" alt="Codex home screen in four themes" />
+</p>
 
-<details>
-<summary>Warm dark home screen</summary>
+The conversation screen uses the same four surfaces. Messages, the composer, and the companions sit on the cool or warm background.
 
-[![Home usage overview over a warm glow and character ripple](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+<p align="center">
+  <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="Codex conversations in four themes" />
+</p>
 
-</details>
+## Live wallpaper
 
-### Light and dark conversations
+Wallpaper is its own switch. Under **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM. Video loops silently on the home screen and in conversations. Opacity, blur, dimming, the conversation scrim, and fit update immediately. Playback pauses when the window loses focus, when the system asks for reduced motion, or while Codex is answering in the power-saving mode.
 
-Choose a light or dark palette for the composer, ambient glow, and pixel companions.
+This is a screen recording of the home screen while the video is playing. GitHub shows it as an animation; the recording file is [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4).
 
-| Dark · During a response | Light · During a response |
-| :---: | :---: |
-| [![Dark conversation with a lit composer border, stop ring, and pixel companions](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![Light conversation with ambient glow, the stop ring, and pixel companions](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="Screen recording of the home-screen video wallpaper" />
+</p>
 
-### Usage and model controls
+In a conversation the wallpaper stays behind the messages and the composer, and it also covers the sidebar.
 
-Cache and the circular context indicator sit to the left of the model selector. Both open the same statistics card. The reasoning slider changes its animation with the selected effort level.
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-conversation.jpg" width="100%" alt="Video wallpaper behind a Codex conversation" />
+</p>
 
-[![Open usage card showing the context vial, current model, weekly quota, and cache](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+## Typing effects
 
-### Prism Settings
+**Interaction → Typing effects** is separate from the conversation character ripple. Particles appear beside the caret. Choose Off, Glow, Rainbow, Stars, or Fireworks. The shot below is Fireworks.
 
-Open the prism icon above the sidebar quota badge to adjust appearance, motion, performance, and companions.
+<p align="center">
+  <img src="assets/codex/showcase/typing-fireworks.jpg" width="78%" alt="Firework particles beside the caret while typing" />
+</p>
 
-**Interaction → Typing effects** defaults to Glow. Choose Rainbow, Stars, Fireworks, or Off at any time. Saved preferences carry over.
+## Usage
 
-| Dark settings | Light settings |
-| :---: | :---: |
-| [![Dark Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![Light Prism Settings with scene presets, themes, and ambient glow controls](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+Cache and the context ring stay to the left of the model selector and open the same statistics card, including the 5-hour and weekly quotas. The reasoning slider animation follows the selected effort. Values the host does not provide appear as a dash.
 
-### Custom wallpaper
-
-Go to **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM, and select **Apply**. Adjust opacity, blur, dimming, the conversation overlay, and fit in place. Videos loop silently on the home and conversation screens and pause under system reduced motion. You can also choose to pause them when the window loses focus. Media is stored in the current Codex profile.
-
-Enable **Use colors from the image** to derive a light- or dark-mode accent from an image. **Prism Settings → Appearance → Cover the entire window** applies the current theme to the sidebar and window background. Active image and video wallpapers also extend to the sidebar.
-
-[![Codex conversation with a local wallpaper behind the messages and composer](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
+<p align="center">
+  <img src="assets/codex/native/usage-popover.png" width="78%" alt="Usage statistics card" />
+</p>
 
 ## Build and install
 

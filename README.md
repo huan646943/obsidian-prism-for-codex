@@ -10,54 +10,53 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 </div>
 
-## 功能
+## 主题
 
-### 首页 Studio
+深色两套、浅色两套，下面的图都没有动态壁纸。深色在 Codex 深色模式下切换 **Obsidian 深空** 和 **Alabaster 暖岩**。浅色在 Codex 浅色模式下切换 **白昼冷晶** 和 **暖白画册**。
 
-在首页查看本机会话、常用模型、近期活跃度和可用配额。新建对话前即可看到字符波纹和像素宠物。
+新开的首页使用 Studio 版面，直接看到会话数、Token、常用模型和近期活跃度。输入框外壳、底部光晕和像素宠物跟随当前主题。
 
-| Obsidian 深空 | 白昼冷晶 |
-| :---: | :---: |
-| [![Obsidian 深空首页，显示使用概览与活跃度热力图](assets/codex/native/home-obsidian.png)](assets/codex/native/home-obsidian.png) | [![白昼冷晶首页，显示使用概览与活跃度热力图](assets/codex/native/home-light.png)](assets/codex/native/home-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/themes.jpg" width="100%" alt="四套主题下的 Codex 首页" />
+</p>
 
-<details>
-<summary>暖色深色首页</summary>
+对话页使用同一套配色。消息、输入框和宠物都落在对应的冷色或暖色表面上。
 
-[![暖色极光与字符波纹下的首页使用概览](assets/codex/native/home-warm.png)](assets/codex/native/home-warm.png)
+<p align="center">
+  <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="四套主题下的 Codex 对话页" />
+</p>
 
-</details>
+## 动态壁纸
 
-### 深浅主题与输入框
+壁纸单独开关。在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM。视频在首页和对话页静音循环，透明度、模糊、护眼遮罩、对话区蒙版和铺满方式可以当场调整。窗口失焦、系统减弱动效，或省电档下正在回答时，视频会暂停。
 
-对话页支持深浅主题、底部极光、随鼠标变化的输入框边缘和主题光标。像素宠物会随输入框与统计卡状态变化。在 Retina 屏上保持相同的显示尺寸。
+下面是首页正在播放时的录屏。GitHub 页面播放的是这段录屏做成的动图，原始文件是 [wallpaper-home.mp4](assets/codex/showcase/wallpaper-home.mp4)。
 
-| 深色 · 回答中 | 浅色 · 回答中 |
-| :---: | :---: |
-| [![深色对话中的彩色输入框边缘、停止圆环和像素宠物](assets/codex/native/conversation-dark.png)](assets/codex/native/conversation-dark.png) | [![浅色对话中的底部极光、停止圆环和像素宠物](assets/codex/native/conversation-light.png)](assets/codex/native/conversation-light.png) |
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-home.gif" width="100%" alt="首页动态壁纸录屏" />
+</p>
 
-### 用量统计与推理强度
+对话页的壁纸留在消息和输入框后面，侧栏也会铺上。
 
-模型左边保留缓存百分比与上下文圆环，点击任一入口可查看同一张统计卡。卡内显示水位、模型、5 小时及每周配额、缓存和可用的速度数据。宿主未提供的数值显示为破折号。推理强度滑块的动画随选中档位变化。
+<p align="center">
+  <img src="assets/codex/showcase/wallpaper-conversation.jpg" width="100%" alt="对话页上的动态壁纸" />
+</p>
 
-[![展开的用量统计卡，显示上下文水位、当前模型、周配额和缓存](assets/codex/native/usage-popover.png)](assets/codex/native/usage-popover.png)
+## 打字动效
 
-### Prism 设置
+**交互 → 打字动效** 和对话页字符波纹是两套效果。打字动效在光标旁边放粒子，可选关闭、微光、彩虹、星光、烟花。下图是烟花。
 
-点侧栏额度图标上方的棱镜按钮，打开设置。配色、光效强度、性能模式和宠物可分别调整，设置保存在本机。
+<p align="center">
+  <img src="assets/codex/showcase/typing-fireworks.jpg" width="78%" alt="输入时在光标旁出现的烟花粒子" />
+</p>
 
-**交互 → 打字动效** 默认使用微光，也可选彩虹、星光、烟花或关闭。已保存的动效选择会保留。
+## 用量
 
-| 深色设置 | 浅色设置 |
-| :---: | :---: |
-| [![深色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-dark.png)](assets/codex/native/settings-dark.png) | [![浅色 Prism 设置中的场景预设、主题与氛围光选项](assets/codex/native/settings-light.png)](assets/codex/native/settings-light.png) |
+模型左边保留缓存和上下文圆环，点开后是同一张统计卡，里面有水位、5 小时和每周配额。推理强度滑块的动画跟随当前档位。宿主没有给出的数字显示为破折号。
 
-### 自定义壁纸
-
-在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM，再点 **应用**。透明度、模糊、护眼罩、对话区蒙版和铺满方式可即时调整。视频在首页和对话页静音循环，启用系统减少动态效果时暂停，也可设置失焦暂停。壁纸文件保存在当前 Codex 配置目录对应的本机浏览器存储中。
-
-**从壁纸图片取色** 会将图片里的主色用到界面强调色，并适配深浅主题。**Prism 设置 → 外观 → 覆盖全窗** 可把当前主题扩展到侧栏和窗口背景。使用图片或视频时，壁纸也会延伸到侧栏。
-
-[![应用本地壁纸后，背景位于消息与输入框下方的实际对话界面](assets/codex/native/wallpaper-conversation.png)](assets/codex/native/wallpaper-conversation.png)
+<p align="center">
+  <img src="assets/codex/native/usage-popover.png" width="78%" alt="用量统计卡" />
+</p>
 
 ## macOS 安装
 
