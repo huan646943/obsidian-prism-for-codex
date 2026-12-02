@@ -57,10 +57,15 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 ## 打字动效
 
-**交互 → 打字动效** 和对话页字符波纹是两套效果。打字动效在光标旁边放粒子，可选关闭、微光、彩虹、星光、烟花。下图是烟花。
+**交互 → 打字动效** 和对话页字符波纹是两套效果。打字时粒子从光标旁散开。下面四段是实机输入时录的：微光、彩虹、星光、烟花。
 
 <p align="center">
-  <img src="assets/codex/showcase/typing-fireworks.jpg" width="78%" alt="输入时在光标旁出现的烟花粒子" />
+  <img src="assets/codex/showcase/typing-glow.gif" width="48%" alt="微光：输入时在光标旁升起少量光点" />
+  <img src="assets/codex/showcase/typing-rainbow.gif" width="48%" alt="彩虹：输入时在光标旁散开彩色粒子" />
+</p>
+<p align="center">
+  <img src="assets/codex/showcase/typing-stars.gif" width="48%" alt="星光：输入时在光标旁散开星形粒子" />
+  <img src="assets/codex/showcase/typing-fireworks.gif" width="48%" alt="烟花：输入时在光标旁爆开一圈粒子" />
 </p>
 
 ## 用量

@@ -57,10 +57,15 @@ In a conversation the wallpaper stays behind the messages and the composer, and 
 
 ## Typing effects
 
-**Interaction → Typing effects** is separate from the conversation character ripple. Particles appear beside the caret. Choose Off, Glow, Rainbow, Stars, or Fireworks. The shot below is Fireworks.
+**Interaction → Typing effects** is separate from the conversation character ripple. Particles leave the caret while you type. These four recordings were taken during real input: Glow, Rainbow, Stars, and Fireworks.
 
 <p align="center">
-  <img src="assets/codex/showcase/typing-fireworks.jpg" width="78%" alt="Firework particles beside the caret while typing" />
+  <img src="assets/codex/showcase/typing-glow.gif" width="48%" alt="Glow: a few points rise beside the caret" />
+  <img src="assets/codex/showcase/typing-rainbow.gif" width="48%" alt="Rainbow: colored particles leave the caret" />
+</p>
+<p align="center">
+  <img src="assets/codex/showcase/typing-stars.gif" width="48%" alt="Stars: star-shaped particles leave the caret" />
+  <img src="assets/codex/showcase/typing-fireworks.gif" width="48%" alt="Fireworks: a burst of particles around the caret" />
 </p>
 
 ## Usage
