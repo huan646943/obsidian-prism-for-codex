@@ -8,11 +8,11 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/showcase-v2.webp" width="100%" alt="主题、对话波纹、多宠物、动态壁纸、打字光标和用量连成一条演示" />
+<img src="assets/codex/showcase/showcase-v3.webp" width="100%" alt="主题、对话波纹、动态壁纸、多宠物、打字光标和用量连成一条演示" />
 
 </div>
 
-一条演示走完这些效果：四套主题的首页，白昼冷晶、暖白画册和暖岩下的对话，首页点击波纹，对话页字符波纹，四只宠物加三只蟹，两条动态壁纸，四种打字光标，最后用量从蓝色变成黄色。
+一条演示走完这些效果：四套主题的首页，白昼冷晶、暖白画册和暖岩下的对话，首页点击波纹，对话页字符波纹，两条动态壁纸，四只宠物加三只蟹，四种打字光标，最后用量从蓝色变成黄色。
 
 ## 主题
 
