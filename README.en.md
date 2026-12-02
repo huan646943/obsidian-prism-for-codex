@@ -26,6 +26,19 @@ The conversation screen uses the same four surfaces. Messages, the composer, and
   <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="Codex conversations in four themes" />
 </p>
 
+While Codex is answering, the composer takes a rainbow edge, the stop button becomes a ring, and the companions sit on the composer.
+
+<p align="center">
+  <img src="assets/codex/native/conversation-dark.png" width="48%" alt="Answering in the dark theme" />
+  <img src="assets/codex/native/conversation-light.png" width="48%" alt="Thinking in the light theme" />
+</p>
+
+A click on the home background spreads glyphs from that point. This home ripple is separate from the conversation ripple.
+
+<p align="center">
+  <img src="assets/codex/showcase/home-ripple.jpg" width="100%" alt="Glyph ripple after a click on the home screen" />
+</p>
+
 ## Live wallpaper
 
 Wallpaper is its own switch. Under **Wallpaper → Custom Static / Video Wallpaper**, choose a local image, MP4, or WebM. Video loops silently on the home screen and in conversations. Opacity, blur, dimming, the conversation scrim, and fit update immediately. Playback pauses when the window loses focus, when the system asks for reduced motion, or while Codex is answering in the power-saving mode.
@@ -52,10 +65,17 @@ In a conversation the wallpaper stays behind the messages and the composer, and 
 
 ## Usage
 
-Cache and the context ring stay to the left of the model selector and open the same statistics card, including the 5-hour and weekly quotas. The reasoning slider animation follows the selected effort. Values the host does not provide appear as a dash.
+The context ring beside the composer opens the same statistics card: the vial, context window, 5-hour and weekly quotas, and cache hit rate. Values the host does not provide appear as a dash.
 
 <p align="center">
-  <img src="assets/codex/native/usage-popover.png" width="78%" alt="Usage statistics card" />
+  <img src="assets/codex/showcase/context-card.jpg" width="72%" alt="Context window statistics card" />
+</p>
+
+Stars on the reasoning slider follow the selected effort. A lower tier moves them slowly. A higher tier speeds them up. These two clips cover the same stretch of time at **Medium** and **Extra High**.
+
+<p align="center">
+  <img src="assets/codex/showcase/effort-medium.gif" width="48%" alt="Slower stars at medium reasoning effort" />
+  <img src="assets/codex/showcase/effort-xhigh.gif" width="48%" alt="Faster stars at extra-high reasoning effort" />
 </p>
 
 ## Build and install

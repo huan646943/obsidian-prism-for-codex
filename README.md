@@ -26,6 +26,19 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
   <img src="assets/codex/showcase/conversations.jpg" width="100%" alt="四套主题下的 Codex 对话页" />
 </p>
 
+正在回答时，输入框是彩虹描边，停止按钮收成圆环，像素宠物停在输入框上。
+
+<p align="center">
+  <img src="assets/codex/native/conversation-dark.png" width="48%" alt="深色主题下正在回答" />
+  <img src="assets/codex/native/conversation-light.png" width="48%" alt="浅色主题下正在思考" />
+</p>
+
+在首页点一下背景，字符从落点铺开。这是首页波纹，和对话里的字符波纹分开。
+
+<p align="center">
+  <img src="assets/codex/showcase/home-ripple.jpg" width="100%" alt="首页点击后的字符波纹" />
+</p>
+
 ## 动态壁纸
 
 壁纸单独开关。在 **壁纸 → 自定义静态 / 动态背景壁纸** 选择本机图片、MP4 或 WebM。视频在首页和对话页静音循环，透明度、模糊、护眼遮罩、对话区蒙版和铺满方式可以当场调整。窗口失焦、系统减弱动效，或省电档下正在回答时，视频会暂停。
@@ -52,10 +65,17 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.1
 
 ## 用量
 
-模型左边保留缓存和上下文圆环，点开后是同一张统计卡，里面有水位、5 小时和每周配额。推理强度滑块的动画跟随当前档位。宿主没有给出的数字显示为破折号。
+点开输入框旁的上下文圆环，是同一张统计卡：水位瓶、上下文窗口、5 小时和每周配额、缓存命中。宿主没有给出的数字显示为破折号。
 
 <p align="center">
-  <img src="assets/codex/native/usage-popover.png" width="78%" alt="用量统计卡" />
+  <img src="assets/codex/showcase/context-card.jpg" width="72%" alt="上下文窗口统计卡" />
+</p>
+
+推理强度滑块上的星光跟档位走。档位越低，星越慢；拉到高档，星明显加快。下面两段是同一段时间里的 **中** 和 **极高**。
+
+<p align="center">
+  <img src="assets/codex/showcase/effort-medium.gif" width="48%" alt="推理强度为中时，滑块星光较慢" />
+  <img src="assets/codex/showcase/effort-xhigh.gif" width="48%" alt="推理强度为极高时，滑块星光加快" />
 </p>
 
 ## macOS 安装
