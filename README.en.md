@@ -8,7 +8,9 @@ macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.7
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 
-<img src="assets/codex/showcase/showcase-v8.webp" width="100%" alt="One reel of themes, the home ripple, wallpapers, dual and quad pets, typing cursors, and the usage liquid" />
+<img src="assets/codex/showcase/showcase-v9.webp" width="100%" alt="One reel of themes, the home ripple, wallpapers, dual and quad pets, typing cursors, and the usage liquid" />
+
+[Play the HD MP4 (30 fps)](assets/codex/showcase/showcase-v9.mp4)
 
 </div>
 
