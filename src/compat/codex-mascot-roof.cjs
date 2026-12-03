@@ -10,12 +10,32 @@
   const portalId = 'data-above-composer-conversation-id';
   const anchorAttributes = [portalId, 'data-above-composer-portal', 'data-above-composer-attached-portal',
     'data-composer-rail-item', 'data-composer-rail-placement'];
-  const offsetProperty = '--prism-codex-pet-roof-offset';
+  function placeStage(stage, scope, surface, box, roof, raised) {
+    const height = stage.offsetHeight;
+    let parent = scope;
+    // Keep the pets in their own pane, outside any tightly clipped composer wrappers.
+    for (let node = scope; node && node !== surface; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const clips = style.overflowY !== 'visible' || style.clipPath !== 'none' ||
+        /\b(paint|content|strict)\b/.test(style.contain);
+      if (clips && node.getBoundingClientRect().top > roof - height) parent = node.parentElement;
+    }
+    if (stage.parentElement !== parent) parent.append(stage);
+    const origin = stage.offsetParent;
+    if (!origin) return;
+    const rect = origin.getBoundingClientRect();
+    const left = box.left - rect.left - origin.clientLeft + origin.scrollLeft;
+    const top = roof + (raised ? 0 : 9) - height - rect.top - origin.clientTop + origin.scrollTop;
+    for (const [key, value] of [['left', left], ['top', top], ['width', box.width]]) {
+      const pixels = `${Math.round(value * 100) / 100}px`;
+      if (stage.style[key] !== pixels) stage.style[key] = pixels;
+    }
+  }
 
-  function observeMascotRoof(stage, getConversationId, onHeightChange) {
-    const composer = stage.parentElement;
+  function observeMascotRoof(stage, composer, surface, getConversationId, onHeightChange) {
     const scope = composer?.closest(rootSelector);
     if (!scope) return;
+    const boundary = surface?.contains(scope) ? surface : scope.parentElement;
 
     let observed = new Set();
     let anchorsDirty = true;
@@ -33,6 +53,9 @@
         sync();
       };
       frame = requestAnimationFrame(run);
+    }
+    function onScroll(event) {
+      if (event.target === document || event.target?.contains?.(composer)) schedule();
     }
     const resize = new ResizeObserver(schedule);
     const mutations = new MutationObserver(records => {
@@ -76,34 +99,37 @@
       }
       const distance = box.top - top;
       const next = Math.max(0, Math.ceil(distance));
+      placeStage(stage, scope, boundary, box, top, next > 0);
       if (next === offset) return;
       const previous = offset;
       offset = next;
-      if (offset) stage.style.setProperty(offsetProperty, `${offset}px`);
-      else stage.style.removeProperty(offsetProperty);
       if (previous !== undefined && (Boolean(previous) !== Boolean(next) || Math.abs(next - previous) >= 12)) {
         onHeightChange?.(next - previous);
       }
     }
 
     resize.observe(composer);
+    resize.observe(scope);
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
     mutations.observe(scope, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['hidden', 'aria-hidden', 'inert', ...anchorAttributes] });
-    schedule();
+    sync();
     function dispose() {
       resize.disconnect();
       mutations.disconnect();
       if (frame) cancelAnimationFrame(frame);
-      stage.style.removeProperty(offsetProperty);
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', schedule);
     }
     return { sync() { anchorsDirty = true; schedule(); }, dispose };
   }
 
   globalThis.__codexPrismCreateMascots = ({ get, editorSelector, getHost, getModel, isStreaming, getYield, motionReduced }) => {
-    const anchorAttribute = 'data-prism-codex-mascot-anchor';
     let stage;
     let rig;
     let roof;
+    let owner;
     let inputFrame = 0, pendingTail;
     const hop = () => globalThis.__agPrismMascotHop;
     const motionOptions = () => ({ stageEl: stage, motionLevel: get('motionLevel'), reducedMotion: motionReduced() });
@@ -120,17 +146,16 @@
       hop()?.cancelForStage(stage);
       roof?.dispose();
       rig?.dispose();
-      stage.parentElement?.removeAttribute(anchorAttribute);
       stage.remove();
       roof = rig = stage = null;
+      owner = null;
     }
 
     function anchor(composer) {
       roof?.dispose();
-      stage.parentElement?.removeAttribute(anchorAttribute);
-      composer.setAttribute(anchorAttribute, '');
-      composer.append(stage);
-      roof = observeMascotRoof(stage, () => getHost()?.id, delta => {
+      owner = composer;
+      composer.closest(rootSelector).append(stage);
+      roof = observeMascotRoof(stage, composer, getHost()?.surface, () => getHost()?.id, delta => {
         hop()?.runVerticalRoofTransition({
           ...motionOptions(), deltaPx: Math.abs(delta), direction: delta > 0 ? 'hop-up' : 'gravity-land',
           onComplete: () => { if (delta < 0) rig?.notify('roof-land'); },
@@ -141,7 +166,7 @@
     }
 
     function move(composer) {
-      const fromAnchor = stage.parentElement;
+      const fromAnchor = owner;
       if (fromAnchor === composer && hop()?.getTransitionState().phase !== 'dive-flip-out') return;
       hop()?.cancelForStage(stage);
       if (fromAnchor !== composer) anchor(composer);
@@ -170,8 +195,8 @@
     function onInput(event) {
       if (!rig || motionReduced() || event.isComposing || !event.inputType?.startsWith('insert')) return;
       const editor = event.target?.closest?.(editorSelector);
-      const owner = stage.parentElement;
-      if (!editor || !owner?.contains(editor)) return;
+      const inputOwner = owner;
+      if (!editor || !inputOwner?.contains(editor)) return;
       pendingTail = event.data?.slice(-4);
       if (inputFrame) return;
       inputFrame = requestAnimationFrame(() => {
@@ -179,7 +204,7 @@
         const tail = pendingTail;
         pendingTail = undefined;
         const draw = () => {
-          if (owner === stage?.parentElement && editor.contains(document.activeElement) && !motionReduced()) rig?.onUserType(tail);
+          if (inputOwner === owner && editor.contains(document.activeElement) && !motionReduced()) rig?.onUserType(tail);
         };
         const gate = globalThis.__codexPrismInputHot;
         if (gate?.hot()) gate.whenCool(draw);
@@ -192,6 +217,11 @@
       get stage() { return stage; },
       get rig() { return rig; },
       mount, release,
+      syncWarning(visible) {
+        if (!stage || stage.hasAttribute('data-prism-codex-warning-visible') === visible) return;
+        stage.toggleAttribute('data-prism-codex-warning-visible', visible);
+        if (!visible) roof?.sync();
+      },
       syncRoof() { roof?.sync(); },
       syncModel() { rig?.setState(modelState()); },
       syncPreferences() {

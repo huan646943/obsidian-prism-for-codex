@@ -146,7 +146,10 @@
   const nativePopoverObserver = new MutationObserver(records => {
     if (records.some(record => record.target.matches(expandedNativePopover))) telemetry?.dismissCards();
     const cardChange = records.find(record => record.target.id === 'context-card');
-    if (cardChange) pets.rig?.setState({ yieldMode: mascotYield(cardChange.target) });
+    if (cardChange) {
+      syncStatisticsPlacement();
+      pets.rig?.setState({ yieldMode: mascotYield(cardChange.target) });
+    }
   });
   function resolveHost() {
     const selectedId = localThreadId(document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id'));
@@ -163,7 +166,7 @@
     if (!editor) return null;
     const composer = editor.closest('[data-composer-body]');
     const composerRoot = composer.closest('[data-codex-composer-root]');
-    const shell = composer.closest('[data-composer-surface-overflow]');
+    const shell = composer.parentElement?.closest('[data-composer-surface-overflow], [data-composer-overflow]');
     const surface = editor.closest('[data-includes-composer], [data-app-shell-main-surface]');
     if (!composerRoot || !surface) return null;
     const isThreadComposer = Boolean(composer.closest(threadComposerSelector));
@@ -176,7 +179,10 @@
     const model = trailing?.querySelector(modelButtonSelector);
     const row = trailing?.firstElementChild;
     const modelGroup = childContaining(row, model);
-    const toolbar = modelGroup && (modelGroup === model ? row : modelGroup);
+    const modelParent = model?.parentElement;
+    const modelLayout = modelParent && getComputedStyle(modelParent).display;
+    const inlineModel = modelLayout === 'flex' || modelLayout === 'inline-flex' || modelLayout === 'contents';
+    const toolbar = inlineModel ? modelParent : modelGroup && (modelGroup === model ? row : modelGroup);
     const greeting = view === 'home' ? surface.querySelector('[class*="Greeting-"] [data-feature="game-source"]') : null;
     const hero = greeting?.closest('[class*="Greeting-"]');
     const auraView = surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host, #ag-prism-wallpaper-root)');
@@ -451,17 +457,21 @@
   }
 
   const contextButton = 'button[data-card="context"]';
-  const { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside, parkStatisticsCard } =
+  const { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
+    parkStatisticsCard, syncStatisticsPlacement } =
     root.__codexPrismCreateContextCard({
       contextButton, permissionsControl, nativePopoverObserver, getTelemetry: () => telemetry,
+      getCardBounds: cardBounds,
       hasPermissionWarning: () => permissionWarning, setSuspendedStatistics: button => { suspendedStatistics = button; },
     });
   function syncPermissionWarning() {
     const scope = state.surface.closest('[data-app-shell-main-surface]') || state.surface;
     const visible = [...scope.querySelectorAll(warningLink)].some(link =>
       link.closest('[role="status"]')?.checkVisibility({ visibilityProperty: true }));
+    pets.syncWarning(visible);
     if (visible === permissionWarning) return;
     state.composer.toggleAttribute(warningClearance, visible);
+    state.shell?.toggleAttribute(warningClearance, visible);
     parkStatisticsCard(telemetry?.getPrimaryBar(), visible);
     if (!visible) {
       const button = suspendedStatistics;
@@ -537,6 +547,7 @@
     state?.hero?.removeAttribute('data-prism-codex-hero');
     state?.composer.removeAttribute('data-prism-codex-composer');
     state?.composer.removeAttribute(warningClearance);
+    state?.shell?.removeAttribute(warningClearance);
     permissionWarning = false;
     suspendedStatistics = null;
     state?.composer.removeAttribute('data-ag-cs-prism-box');
@@ -596,9 +607,10 @@
       return state?.id ?? null;
     }
     if (!next) pets.release();
+    const sameThread = next?.view === 'conversation' && next.id && next.id === state?.id;
     releaseVisuals();
     state = next;
-    usage = snapshot = null;
+    if (!sameThread) usage = snapshot = null;
     setAttr(state?.surface, 'data-prism-codex-surface', state?.view);
     settings.syncWallpaperSurface(state?.surface);
     if (!state?.trailing) syncRunning();
@@ -715,6 +727,8 @@
       document.removeEventListener('pointerdown', onSwitchPointerDown, true);
       if (switchHoldTimer) clearTimeout(switchHoldTimer);
       document.removeEventListener('click', onStatisticsOutside, true);
+      document.removeEventListener('scroll', syncStatisticsPlacement, true);
+      window.removeEventListener('resize', syncStatisticsPlacement);
       reducedMotion.removeEventListener('change', onReducedMotionChange);
       for (const menu of document.querySelectorAll(`[${modelMenuAttribute}]`)) menu.removeAttribute(modelMenuAttribute);
       for (const slider of document.querySelectorAll(effortSliderSelector)) slider.removeAttribute('data-prism-codex-effort');
@@ -740,6 +754,8 @@
   document.addEventListener('pointerdown', onStatisticsOutside, true);
   document.addEventListener('pointerdown', onSwitchPointerDown, true);
   document.addEventListener('click', onStatisticsOutside, true);
+  document.addEventListener('scroll', syncStatisticsPlacement, { capture: true, passive: true });
+  window.addEventListener('resize', syncStatisticsPlacement, { passive: true });
   reducedMotion.addEventListener('change', onReducedMotionChange);
   root.addEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
   applyPreferences();

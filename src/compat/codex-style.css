@@ -158,9 +158,12 @@ html[data-prism-codex] [data-turn-response] pre {
   box-shadow: 0 0 0 1px var(--prism-edge);
 }
 html[data-prism-codex][data-prism-codex-composer-style="true"] [data-codex-composer-root]
-  [data-composer-surface-overflow]:not([data-composer-utility-bar-variant="home"], [data-composer-drag-active]) {
+  :is([data-composer-surface-overflow], [data-composer-overflow]):not([data-composer-utility-bar-variant="home"], [data-composer-drag-active]) {
   background: transparent; box-shadow: none; backdrop-filter: none;
 }
+[data-prism-codex-composer-shell] { scrollbar-width: none; overflow-x: hidden; }
+[data-prism-codex-composer-shell][data-composer-surface-overflow]:not([data-composer-overflow]),
+[data-prism-codex-composer-shell][data-prism-codex-warning-visible] { overflow: visible; }
 html[data-prism-codex][data-prism-codex-composer-style="true"]
   :is(:where([data-codex-composer-root]) [data-composer-body], [data-prism-codex-composer]):not([data-composer-drag-active] *) {
   border-radius: var(--composer-border-radius, 12px);
@@ -173,7 +176,6 @@ html[data-prism-codex] [data-prism-codex-composer]:not([data-composer-drag-activ
   backdrop-filter: blur(20px) saturate(132%);
 }
 [data-prism-codex-composer-style=true] [data-composer-body] [role=textbox] { color: var(--prism-ink); }
-[data-prism-codex-composer-shell] { overflow: visible; }
 [data-prism-codex-surface] > .ag-cs-ripple-host {
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
 }
@@ -328,9 +330,11 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
   z-index: 7;
   transition: opacity .22s ease;
 }
-:where([data-prism-codex-mascot-anchor]) { position: relative; }
+[data-prism-codex-composer-shell] [data-prism-codex-composer] > .ag-cs-prism-rim-cv {
+  inset: 0 !important; width: 100% !important; height: 100% !important;
+}
 [data-prism-codex-pets] {
-  position: absolute; inset-inline: 0; bottom: calc(100% + var(--prism-codex-pet-roof-offset, -9px)); height: 84px;
+  position: absolute; height: 84px;
   z-index: 22; visibility: visible; pointer-events: none; user-select: none; overflow: visible;
 }
 [data-prism-codex-pets] .ag-v2-mascot-actor {
@@ -353,7 +357,7 @@ html[data-prism-codex] [data-inline-file-diff-review-viewport] diffs-container {
 @media (prefers-reduced-motion: reduce) {
   [data-prism-codex-pets] .ag-v2-mascot-actor { transition: none; }
 }
-[data-prism-codex-warning-visible] [data-prism-codex-pets] { display: none !important; }
+[data-prism-codex-pets][data-prism-codex-warning-visible] { display: none !important; }
 [data-prism-codex-telemetry-row] [data-prism-codex-context] { margin-inline-end: 4px; min-width: 0; }
 /* Codex's localized context tooltip uses an image inside the native composer toolbar. */
 [data-prism-codex-telemetry-row]:has([data-prism-codex-context]) span[role="img"][aria-label].icon-xs.text-codex-description { display: none !important; }
