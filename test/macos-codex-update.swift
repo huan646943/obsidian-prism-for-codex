@@ -97,6 +97,9 @@ private struct CodexUpdateTest {
         controller.tick()
         try require(applied == 0 && stage.failed, "A failed update must require retry.")
         _ = controller.accept(["install"])
+        controller.tick(canApply: false)
+        await Task.yield()
+        try require(applied == 0 && stage.pending && !stage.failed, "Cold-launch recovery must defer a verified pending update.")
         controller.tick()
         await Task.yield()
         for _ in 0..<50 where applied == 0 && !stage.failed { try await Task.sleep(for: .milliseconds(20)) }
@@ -105,6 +108,23 @@ private struct CodexUpdateTest {
         controller.tick()
         try await Task.sleep(for: .milliseconds(50))
         try require(applied == 1, "The update must install exactly once.")
-        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, Codex-open install, exactly once, rollback")
+        let lock = directory.appendingPathComponent("installation.lock")
+        let overlapRejected = try await overlapUsesSameLock(lock)
+        try require(overlapRejected, "A different installation operation must not enter while recovery owns its lock.")
+        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, recovery deferral, Codex-open install, exactly once, rollback")
+    }
+
+    @MainActor
+    private static func overlapUsesSameLock(_ lock: URL) async throws -> Bool {
+        var overlapRejected = false
+        try await LauncherDeployment.withInstallationLock(at: lock) {
+            await Task.yield()
+            do {
+                try LauncherDeployment.withInstallationLock(at: lock) {}
+            } catch is LauncherDeployment.InstallationBusy {
+                overlapRejected = true
+            }
+        }
+        return overlapRejected
     }
 }

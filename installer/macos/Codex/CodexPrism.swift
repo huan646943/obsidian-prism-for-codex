@@ -605,18 +605,21 @@ private func launchctl(_ arguments: [String]) throws {
     }
 }
 
-func install(_ installation: Installation, executable: URL) throws {
+func install(_ installation: Installation, executable: URL, updateStartedAt: Date? = nil) throws {
     let launchAgent = installation.propertyList
     let manager = FileManager.default
     let parent = launchAgent.deletingLastPathComponent()
     try manager.createDirectory(at: parent, withIntermediateDirectories: true)
     let previous = try? Data(contentsOf: launchAgent)
-    let job: [String: Any] = [
+    var job: [String: Any] = [
         "Label": installation.label,
         "ProgramArguments": [executable.path, "--watch", installation.profile.path, installation.codexHome.path],
         "RunAtLoad": true,
         "KeepAlive": true,
     ]
+    if let updateStartedAt {
+        job["EnvironmentVariables"] = [CodexLaunchRecovery.updateStartedKey: String(updateStartedAt.timeIntervalSince1970)]
+    }
     let data = try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0)
     try data.write(to: launchAgent, options: .atomic)
     try? launchctl(["bootout", launchDomain + "/" + installation.label])
@@ -657,24 +660,15 @@ private func uninstall(_ installation: Installation, purgeSettings: Bool) async 
     }
 }
 
-private func launchCodex() throws -> Bool {
+@MainActor
+private func launchCodex() async throws -> Bool {
     guard NSRunningApplication.runningApplications(withBundleIdentifier: hostID).isEmpty else { return false }
-    guard let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID),
-          let binary = Bundle(url: host)?.executableURL else {
+    guard let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID) else {
         throw NSError(domain: service, code: 3, userInfo: [
             NSLocalizedDescriptionKey: "Install the Codex desktop app first."
         ])
     }
-    let process = Process()
-    process.executableURL = binary
-    process.arguments = [
-        "--user-data-dir=" + defaultProfile.path,
-        "--remote-debugging-port=0",
-        "--remote-debugging-address=" + localhost,
-    ]
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    try process.run()
+    try await startCodex(host: host, installation: .standard)
     return true
 }
 
@@ -689,6 +683,7 @@ private struct CodexPrism {
             switch arguments.first {
             case "--watch":
                 let installation = Installation.owned(profile: profile, codexHome: codexHome)
+                let launchRecovery = installation.map { CodexLaunchRecovery(installation: $0) }
                 let updates = installation.flatMap { try? updateController(for: $0) }
                 let watcher = Watcher(profile: profile, codexHome: codexHome, updates: updates)
                 let (wakeups, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -704,13 +699,17 @@ private struct CodexPrism {
                 var nextRefresh = clock.now
                 for await _ in wakeups {
                     let refreshExisting = clock.now >= nextRefresh
+                    if refreshExisting { launchRecovery?.check() }
                     do {
-                        _ = try await watcher.sync(newTargetsOnly: !refreshExisting)
+                        let statuses = try await watcher.sync(newTargetsOnly: !refreshExisting)
+                        if statuses.contains(where: { $0["mounted"] as? Bool == true }) {
+                            launchRecovery?.confirmRenderer()
+                        }
                     } catch let error as NSError {
                         if error.domain == service { fputs("Prism renderer unavailable.\n", stderr) }
                     }
                     if refreshExisting {
-                        updates?.tick()
+                        updates?.tick(canApply: launchRecovery?.isRecovering != true)
                         nextRefresh = clock.now.advanced(by: .milliseconds(1200))
                     }
                 }
@@ -758,7 +757,7 @@ private struct CodexPrism {
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             try installLauncher(.standard, in: LauncherDeployment.applicationsDirectory(for: Bundle.main.bundleURL))
-            if try !launchCodex() {
+            if try await !launchCodex() {
                 show(chinese
                     ? "Prism 已安装。保存草稿并退出 Codex 后，从应用程序里的 Prism for Codex 打开。"
                     : "Prism is installed. Save your drafts, quit Codex, then open Prism for Codex in Applications.")

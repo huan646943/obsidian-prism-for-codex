@@ -42,6 +42,10 @@ struct Installation {
 }
 
 enum LauncherDeployment {
+    struct InstallationBusy: LocalizedError {
+        var errorDescription: String? { "Another Prism installation is in progress." }
+    }
+
     private static let bundleID = "org.prism-for-codex.installer"
     private static let appName = "Prism for Codex.app"
     private static let fileManager = FileManager.default
@@ -51,8 +55,10 @@ enum LauncherDeployment {
         let descriptor = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw failure("The Prism installation lock could not be opened.") }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            let blocked = errno == EWOULDBLOCK
             close(descriptor)
-            throw failure("Another Prism installation is in progress.")
+            if blocked { throw InstallationBusy() }
+            throw failure("The Prism installation lock could not be acquired.")
         }
         return descriptor
     }

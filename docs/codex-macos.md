@@ -8,7 +8,7 @@ Run `node scripts/build-codex-macos.mjs` on macOS 13 or later with Xcode Command
 
 Open **Prism for Codex** directly from the DMG and choose **Install and launch**. The installer copies the verified launcher into Applications and registers the watcher to use that copy. It falls back to the current user's Applications folder when the system location is unavailable. The DMG can then be ejected.
 
-Save any drafts and quit running Codex windows before launching. Start future Prism-enabled sessions from the installed launcher. Choose **Uninstall** there to remove the launcher, watcher, and update cache. Leave the Codex window launched through Prism open if you also want to clear Prism settings and the imported wallpaper cache. Your Codex chats, settings, and original wallpaper files are preserved.
+Save any drafts and quit running Codex windows before the first launch. After installation, you can open Codex from its usual Dock or Applications icon. The watcher gives a fresh native launch one chance to quit normally and reopen with Prism. An already running session or a launch with explicit arguments is left alone. If needed, save your drafts, quit Codex, and start it from **Prism for Codex**. Choose **Uninstall** there to remove the launcher, watcher, and update cache. Leave the Codex window launched through Prism open if you also want to clear Prism settings and the imported wallpaper cache. Your Codex chats, settings, and original wallpaper files are preserved.
 
 ## Codex host integration
 
@@ -35,7 +35,7 @@ The same executable with `--watch` continuously updates the active conversation.
 
 Prism Settings → About shows the current version and can check the public GitHub Releases feed of `huan646943/obsidian-prism-for-codex`. Updates use stable `codex-vX.Y.Z` releases. Automatic updates are on by default and respect your saved preference. When enabled, Prism checks at startup and approximately once a day. A staged update can take effect while Codex stays open. Prism preserves the Codex app, conversations, wallpapers, and settings.
 
-The native updater requires a manifest signed by the project's pinned Ed25519 key and verifies the DMG size and SHA-256 before mounting. A failed download or verification leaves the current installation usable. The installer keeps a backup until the new watcher is registered and restores it if registration fails. A release with no signed manifest remains available for manual installation from GitHub.
+The native updater requires a manifest signed by the project's pinned Ed25519 key and verifies the DMG size and SHA-256 before mounting. Applying an update waits for an active cold-launch recovery to finish. The replacement watcher can retry a fresh Codex launch that started during the update. A failed download or verification leaves the current installation usable. The installer keeps a backup until the new watcher is registered and restores it if registration fails. A release with no signed manifest remains available for manual installation from GitHub.
 
 To add an update manifest to a release, build the DMG first, then run:
 
