@@ -266,9 +266,10 @@ final class CodexUpdateController {
                       automatic: automatic, willApply: automatic || manualApply)
     }
 
-    func tick() {
+    func tick(canApply: Bool = true) {
         guard work == nil else { return }
         if stage.pending && !stage.failed && (automatic || manualApply),
+           canApply,
            nextApply.map({ clock.now >= $0 }) ?? true {
             nextApply = clock.now.advanced(by: .seconds(30))
             work = Task {

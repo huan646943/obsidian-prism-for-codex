@@ -58,6 +58,7 @@ func updateController(for installation: Installation) throws -> CodexUpdateContr
 
 @MainActor
 func applyStagedUpdate(_ installation: Installation) throws {
+    let startedAt = Date()
     let stage = try installation.updateStage()
     let current = Bundle.main.bundleURL
     let directory = installation.label == Installation.standard.label
@@ -73,14 +74,14 @@ func applyStagedUpdate(_ installation: Installation) throws {
             try stage.apply { bundle in
                 try LauncherDeployment.install(from: bundle, in: directory) { executable in
                     registrationAttempted = true
-                    try install(installation, executable: executable)
+                    try install(installation, executable: executable, updateStartedAt: startedAt)
                 }
             }
         } catch {
             stage.recordFailure()
             // Reload the restored watcher only after the launcher rollback returns.
             if registrationAttempted, let executable = Bundle(url: current)?.executableURL {
-                try? install(installation, executable: executable)
+                try? install(installation, executable: executable, updateStartedAt: startedAt)
             }
             throw error
         }

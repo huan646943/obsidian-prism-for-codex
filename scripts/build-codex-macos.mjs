@@ -11,7 +11,11 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(process.argv[2] ?? path.join(root, 'dist/codex-macos'));
 const name = 'Prism for Codex';
 const executable = 'PrismForCodex';
-const swiftSources = ['installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift', 'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift'];
+const swiftSources = [
+  'installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift',
+  'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift',
+  'installer/macos/Codex/CodexLaunchRecovery.swift',
+];
 const assets = [
   'vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'vendor/pulse-dashboard/inline-fallback.js',
   'pulse-vial-bridge.js', 'ripple-core.js', 'src/runtime/ripple-worker.js', 'home-ripple-host.js', 'conv-aura.js', 'prism-rim-canvas.js',
