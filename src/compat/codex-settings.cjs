@@ -314,7 +314,7 @@
       const editor = event.target.closest?.(editorSelector);
       if (editor) {
         composingEditor = editor;
-        caret.teardown();
+        caret.suspend();
       }
     }, capture);
     document.addEventListener('compositionend', event => {

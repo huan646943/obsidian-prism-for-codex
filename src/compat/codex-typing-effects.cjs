@@ -22,6 +22,7 @@
     fireworks: { count: 12, duration: 560, colors: rainbow, lightColors: lightRainbow },
   };
   const modes = ['off', ...Object.keys(presets)];
+  const poolSize = 24;
 
   function create({ editorSelector, blocked, reducedMotion, economical }) {
     const active = new Map();
@@ -32,16 +33,34 @@
     let burstFrame;
     let lastBurst = -Infinity;
     let hue = 0;
+    let layer;
     const editorFor = event => event.target.closest?.(editorSelector);
+
+    // Codex restyles the whole page whenever an element is inserted or removed,
+    // so particles are pooled once and only toggled while typing.
+    function ensureLayer() {
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.dataset.prismTypingLayer = '';
+        layer.setAttribute('aria-hidden', 'true');
+        for (let index = 0; index < poolSize; index++) layer.append(document.createElement('span'));
+      }
+      if (!layer.isConnected) document.body.append(layer);
+      return layer;
+    }
+
+    function release(particle) {
+      active.delete(particle);
+      delete particle.dataset.prismTypingParticle;
+    }
 
     function clear() {
       if (burstFrame !== undefined) cancelAnimationFrame(burstFrame);
       burstFrame = composing = commit = undefined;
       for (const [particle, animation] of active) {
         animation.cancel();
-        particle.remove();
+        release(particle);
       }
-      active.clear();
       lastBurst = -Infinity;
     }
 
@@ -62,21 +81,15 @@
       const colors = document.documentElement.dataset.agCsTheme === 'light' ? preset.lightColors : preset.colors;
       const burstLimit = lowPower ? (mode === 'glow' ? 2 : 4) : preset.count;
       const count = Math.min(burstLimit, maxParticles - active.size);
-      const fragment = document.createDocumentFragment();
-      const particles = [];
-      for (let index = 0; index < count; index++) {
-        const node = document.createElement('span');
+      const particles = [...ensureLayer().children].filter(node => !active.has(node)).slice(0, count);
+      for (const node of particles) {
         node.dataset.prismTypingParticle = mode;
-        node.setAttribute('aria-hidden', 'true');
         Object.assign(node.style, {
           left: rect.left + 'px', top: (rect.top + rect.height * .55) + 'px',
           backgroundColor: colors ? colors[hue++ % colors.length] : 'var(--prism-accent, #6495ed)',
           clipPath: mode === 'stars' ? star : '',
         });
-        fragment.append(node);
-        particles.push(node);
       }
-      document.body.append(fragment);
       for (const [index, node] of particles.entries()) {
         let keyframes;
         if (mode === 'glow') {
@@ -110,8 +123,8 @@
         }
         const animation = node.animate(keyframes, { duration: preset.duration, easing: 'ease-out' });
         active.set(node, animation);
-        const remove = () => { node.remove(); active.delete(node); };
-        void animation.finished.then(remove, remove);
+        const done = () => { if (active.get(node) === animation) release(node); };
+        void animation.finished.then(done, done);
       }
     }
 
@@ -128,15 +141,22 @@
       burstFrame = requestAnimationFrame(fire);
     }
 
+    function removeLayer() {
+      layer?.remove();
+      layer = undefined;
+    }
+
     function sync() {
       if (mode === 'off' || reducedMotion.matches) {
         listeners?.abort();
         listeners = undefined;
         clear();
+        removeLayer();
         return;
       }
       if (listeners) return;
       listeners = new AbortController();
+      requestIdleCallback(() => { if (listeners) ensureLayer(); });
       const capture = { capture: true, passive: true, signal: listeners.signal };
       document.addEventListener('input', event => {
         if (!event.isTrusted || !event.data) return;
@@ -232,6 +252,7 @@
         listeners?.abort();
         reducedMotion.removeEventListener('change', sync);
         clear();
+        removeLayer();
       },
     };
   }

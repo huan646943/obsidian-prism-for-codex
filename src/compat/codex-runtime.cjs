@@ -103,6 +103,7 @@
   stopSquare.setAttribute('aria-hidden', 'true');
   let renderedRunning = false;
   let homeRecords = '';
+  let homeReady = false;
   let permissionWarning = false, suspendedStatistics = null;
   let composerFrame = 0;
   const hostAnchors = [
@@ -619,6 +620,8 @@
       attachTelemetry();
       pets.mount();
       syncPermissionWarning();
+      // The watcher delivers fresh rollups on its next poll; show the last ones until then.
+      if (homeReady && state.greeting) homeStudio.renderHomePanel();
     }
     ripple.sync();
     aura.sync();
@@ -684,6 +687,7 @@
       const serialized = JSON.stringify(data);
       if (homeRecords === serialized) return true;
       homeRecords = serialized;
+      homeReady = true;
       homeStudio.updateHostRollups(data.records, { groups: quotaGroups(data.limits) });
       return true;
     },
