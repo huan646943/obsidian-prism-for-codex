@@ -246,7 +246,7 @@
   function create({ onChange, onOpen, isWarning, editorSelector }) {
     const panel = root.__agPrismSettingsPanel;
     const wallpaper = root.__codexPrismWallpaper.create();
-    const defaults = { ...panel.getDefaultSettingsPatch(), targetFps: '120', typingEffects: 'glow' };
+    const defaults = { ...panel.getDefaultSettingsPatch(), targetFps: '120', typingEffects: 'rainbow' };
     const i18n = root.__agCsI18nCore;
     let config = { ...defaults, ...validated({ ...stored }) };
     const get = name => config[name];

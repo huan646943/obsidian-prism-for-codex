@@ -2653,8 +2653,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   });
   await openSettings();
   await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
-  assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).typingEffects'), 'glow',
-    'reset restores the default glow setting');
+  assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).typingEffects'), 'rainbow',
+    'reset restores the default rainbow setting');
   assert.equal(await evaluate('JSON.parse(localStorage.getItem("prism-for-codex.settings")).targetFps'), '120',
     'reset restores the Codex motion frame rate default');
   const importConfig = patch => evaluate(`(() => {
