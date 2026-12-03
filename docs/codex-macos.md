@@ -33,7 +33,7 @@ The same executable with `--watch` continuously updates the active conversation.
 
 ## Updates
 
-Prism Settings → About shows the current version and can check the public GitHub Releases feed of `huan646943/obsidian-prism-for-codex`. Updates use stable `codex-vX.Y.Z` releases. Automatic updates are off by default. When enabled, Prism checks at startup and approximately once a day. A staged update installs while Codex stays open; the new effects take effect the next time Codex starts. Prism preserves the Codex app, conversations, wallpapers, and settings.
+Prism Settings → About shows the current version and can check the public GitHub Releases feed of `huan646943/obsidian-prism-for-codex`. Updates use stable `codex-vX.Y.Z` releases. Automatic updates are on by default and respect your saved preference. When enabled, Prism checks at startup and approximately once a day. A staged update can take effect while Codex stays open. Prism preserves the Codex app, conversations, wallpapers, and settings.
 
 The native updater requires a manifest signed by the project's pinned Ed25519 key and verifies the DMG size and SHA-256 before mounting. A failed download or verification leaves the current installation usable. The installer keeps a backup until the new watcher is registered and restores it if registration fails. A release with no signed manifest remains available for manual installation from GitHub.
 

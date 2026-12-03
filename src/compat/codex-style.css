@@ -80,14 +80,6 @@ html[data-prism-codex-home-layout="off"] :is([data-app-shell-main-surface], [dat
 }
 html[data-prism-codex] [data-prism-codex-surface] { isolation: isolate; }
 :where([data-prism-codex-surface]:has(> #ag-prism-wallpaper-root)) { position: relative; }
-[data-prism-codex-surface] > #ag-prism-wallpaper-root { position: absolute; background: var(--prism-content); }
-[data-prism-codex-surface="conversation"] > #ag-prism-wallpaper-root::after {
-  content: ""; position: absolute; inset: 0;
-  background: color-mix(in srgb, var(--prism-content) var(--ag-prism-wp-conv-scrim, 52%), transparent);
-}
-html[data-ag-cs-theme="light"] [data-prism-codex-surface="conversation"] > #ag-prism-wallpaper-root::after {
-  background: color-mix(in srgb, var(--prism-content) var(--ag-prism-wp-conv-scrim, 66%), transparent);
-}
 html[data-prism-codex] [data-slate-sidebar-content],
 html[data-prism-codex] [data-sidebar-navigation-root],
 html[data-prism-codex] [data-prism-codex-surface] {
