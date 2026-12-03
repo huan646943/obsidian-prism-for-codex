@@ -85,27 +85,26 @@ private struct CodexUpdateTest {
         let domain = "org.prism-for-codex.fixture.\(UUID())"
         let prefs = UserDefaults(suiteName: domain)!
         defer { prefs.removePersistentDomain(forName: domain) }
-        var hostOpen = true
         var applied = 0
-        let controller = CodexUpdateController(stage: stage, preferences: prefs, hostIsRunning: { hostOpen }) {
+        let controller = CodexUpdateController(stage: stage, preferences: prefs) {
             try stage.apply { bundle in
                 try LauncherDeployment.install(from: bundle, in: applications) { _ in }
             }
             applied += 1
         }
-        try require(!controller.accept([]).automatic, "Automatic updating must be off in a fresh profile.")
-        try require(controller.accept(["auto-on"]).automatic, "The automatic update preference must persist.")
+        try require(controller.accept([]).automatic, "Automatic updating must be on in a fresh profile.")
+        try require(!controller.accept(["auto-off"]).automatic, "Turning automatic updates off must persist.")
         controller.tick()
         try require(applied == 0 && stage.failed, "A failed update must require retry.")
         _ = controller.accept(["install"])
         controller.tick()
         await Task.yield()
-        try require(applied == 0, "The update must not apply while Codex is open.")
-        hostOpen = false
-        controller.tick()
         for _ in 0..<50 where applied == 0 && !stage.failed { try await Task.sleep(for: .milliseconds(20)) }
         let updated = try installedVersion()
-        try require(applied == 1 && updated == newVersion && !stage.pending, "After exit the verified bundle must install exactly once.")
-        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, Codex-open gate, installation, rollback")
+        try require(applied == 1 && updated == newVersion && !stage.pending, "The verified bundle must install while Codex stays open.")
+        controller.tick()
+        try await Task.sleep(for: .milliseconds(50))
+        try require(applied == 1, "The update must install exactly once.")
+        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, Codex-open install, exactly once, rollback")
     }
 }

@@ -24,18 +24,6 @@ extension Installation {
         UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
     }
 
-    @MainActor
-    func hostIsRunning() -> Bool {
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: hostID).isEmpty { return true }
-        guard label != Self.standard.label else { return false }
-        // The isolated host may have a separate bundle identifier.
-        let root = profile.deletingLastPathComponent().resolvingSymlinksInPath().path + "/"
-        return NSWorkspace.shared.runningApplications.contains {
-            $0.bundleURL?.resolvingSymlinksInPath().path.hasPrefix(root) == true
-                && $0.bundleIdentifier != Bundle.main.bundleIdentifier
-        }
-    }
-
     func updateStage() throws -> CodexUpdateStage {
         guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let version = CodexUpdateVersion(current),
@@ -59,7 +47,7 @@ func updateController(for installation: Installation) throws -> CodexUpdateContr
     guard let preferences = UserDefaults(suiteName: installation.label + ".updates") else {
         throw CodexUpdateManifest.failure("invalid-update-preferences")
     }
-    return CodexUpdateController(stage: stage, preferences: preferences, hostIsRunning: { installation.hostIsRunning() }) {
+    return CodexUpdateController(stage: stage, preferences: preferences) {
         let options = NSWorkspace.OpenConfiguration()
         options.activates = false
         options.createsNewApplicationInstance = true
@@ -70,7 +58,6 @@ func updateController(for installation: Installation) throws -> CodexUpdateContr
 
 @MainActor
 func applyStagedUpdate(_ installation: Installation) throws {
-    guard !installation.hostIsRunning() else { return }
     let stage = try installation.updateStage()
     let current = Bundle.main.bundleURL
     let directory = installation.label == Installation.standard.label
@@ -81,18 +68,16 @@ func applyStagedUpdate(_ installation: Installation) throws {
     }
     try LauncherDeployment.withInstallationLock(at: installation.lock) {
         guard FileManager.default.fileExists(atPath: installation.propertyList.path) else { return }
-        guard !installation.hostIsRunning() else { return }
         var registrationAttempted = false
         do {
             try stage.apply { bundle in
-                guard !installation.hostIsRunning() else { throw CodexUpdateManifest.failure("host-running") }
                 try LauncherDeployment.install(from: bundle, in: directory) { executable in
                     registrationAttempted = true
                     try install(installation, executable: executable)
                 }
             }
         } catch {
-            if (error as NSError).localizedDescription != "host-running" { stage.recordFailure() }
+            stage.recordFailure()
             // Reload the restored watcher only after the launcher rollback returns.
             if registrationAttempted, let executable = Bundle(url: current)?.executableURL {
                 try? install(installation, executable: executable)

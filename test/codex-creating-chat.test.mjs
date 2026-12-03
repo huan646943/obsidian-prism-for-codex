@@ -1543,7 +1543,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return [toggle.getAttribute('aria-label'), document.getElementById(toggle.getAttribute('aria-describedby')).textContent];
   })()`);
   assert.ok(['自动更新', 'Automatic updates'].includes(updateCopy[0]));
-  assert.match(updateCopy[1], /退出 Codex 后安装|when Codex quits/);
+  assert.match(updateCopy[1], /不退出 Codex|without closing Codex/);
 
   await evaluate(`(${updateSwitch}).focus()`);
   await key(' ', 32);
@@ -1581,7 +1581,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await showUpdatePhase('current');
   assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /已是最新版本|up to date/);
   await evaluate(`window.__codexPrismUpdate.show({current:'0.2.2', latest:'0.2.3', phase:'staged', automatic:true})`);
-  assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /退出 Codex|Quit Codex/);
+  assert.match(await evaluate(`(${update}).querySelector('[role="status"]').textContent`), /更新已就绪|Update ready/);
   const licenseSummary = `document.querySelector('.ag-cs-about-license summary')`;
   await evaluate(`(${licenseSummary}).click()`);
   assert.equal(await evaluate(`document.querySelector('.ag-cs-about-license').open`), true);
