@@ -105,6 +105,7 @@ enum LauncherDeployment {
           if (!removed) return false;
           localStorage.removeItem('prism-for-codex.settings');
           localStorage.removeItem('prism-for-codex.palette');
+          localStorage.removeItem('prism-for-codex.home');
           return true;
         })()
         """

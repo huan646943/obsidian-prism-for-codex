@@ -102,6 +102,7 @@
   stopSquare.setAttribute('data-prism-codex-stop-square', '');
   stopSquare.setAttribute('aria-hidden', 'true');
   let renderedRunning = false;
+  const homeCacheKey = 'prism-for-codex.home';
   let homeRecords = '';
   let homeReady = false;
   let permissionWarning = false, suspendedStatistics = null;
@@ -382,6 +383,8 @@
     const next = paint.update();
     if (!force && next === palette) return;
     palette = next;
+    // A parked panel keeps swatch colours painted for the previous palette.
+    if (!homeStudio.hasConnectedPanel()) homeStudio.unmountPanelSeat();
     ripple.refreshTheme();
     aura.refreshTheme();
     rim.invalidateMetrics();
@@ -540,7 +543,7 @@
     state?.composer.classList.remove('surface-composer-card');
     state?.shell?.removeAttribute('data-prism-codex-composer-shell');
     state?.trailing?.removeAttribute('data-prism-codex-telemetry-row');
-    homeStudio.unmountPanelSeat();
+    homeStudio.parkPanelSeat();
     homeRecords = '';
   }
 
@@ -604,6 +607,8 @@
       setAttr(state.greeting, 'data-prism-codex-greeting', '');
       setAttr(state.greeting?.parentElement, 'data-prism-codex-intro', '');
       setAttr(state.hero, 'data-prism-codex-hero', '');
+      // The watcher delivers fresh rollups on its next poll; show the last ones until then.
+      if (homeReady && state.greeting) homeStudio.renderHomePanel();
       syncComposerStyle();
       setAttr(state.shell, 'data-prism-codex-composer-shell', '');
       state.composer.addEventListener('pointerover', onNativeComposerControl, true);
@@ -620,8 +625,6 @@
       attachTelemetry();
       pets.mount();
       syncPermissionWarning();
-      // The watcher delivers fresh rollups on its next poll; show the last ones until then.
-      if (homeReady && state.greeting) homeStudio.renderHomePanel();
     }
     ripple.sync();
     aura.sync();
@@ -688,6 +691,7 @@
       if (homeRecords === serialized) return true;
       homeRecords = serialized;
       homeReady = true;
+      try { localStorage.setItem(homeCacheKey, serialized); } catch {}
       homeStudio.updateHostRollups(data.records, { groups: quotaGroups(data.limits) });
       return true;
     },
@@ -739,6 +743,13 @@
   reducedMotion.addEventListener('change', onReducedMotionChange);
   root.addEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
   applyPreferences();
+  try {
+    const cached = JSON.parse(localStorage.getItem(homeCacheKey));
+    if (cached) {
+      homeStudio.updateHostRollups(cached.records, { groups: quotaGroups(cached.limits) });
+      homeReady = true;
+    }
+  } catch {}
   refresh();
   hostChanges.observe(document.body || html);
 })();
