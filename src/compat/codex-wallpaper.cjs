@@ -75,6 +75,26 @@
     tr: 'Yerel görseller ve sessiz döngüde MP4/WebM video. Güç tasarrufu modu, Codex yanıt verirken videoyu duraklatır.',
   };
   const uiStyles = `
+    [data-prism-codex-surface] > #ag-prism-wallpaper-root {
+      position: absolute; background: var(--prism-wallpaper-base, var(--prism-content));
+    }
+    :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) {
+      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%);
+    }
+    html[data-prism-codex][data-ag-cs-theme="light"] {
+      --prism-wallpaper-base: color-mix(in srgb, var(--prism-content) 65%, #85909e);
+    }
+    html[data-prism-codex][data-ag-cs-theme="light"] :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) {
+      --prism-wallpaper-chat-setting: var(--ag-prism-wp-conv-scrim, 66%);
+      /* Keep the full slider range while using less white at intermediate settings. */
+      --prism-wallpaper-chat-scrim: calc(var(--prism-wallpaper-chat-setting) *
+        (.35 + .65 * (var(--prism-wallpaper-chat-setting) / 100%)));
+    }
+    [data-prism-codex-surface="conversation"]:not([data-prism-wallpaper-frame]) >
+      :is(#ag-prism-wallpaper-root, [data-prism-codex-wallpaper-swap])::after {
+      content: ""; position: absolute; inset: 0;
+      background: color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent);
+    }
     #ag-prism-wallpaper-root {
       --prism-wallpaper-edge-filter: var(--ag-prism-wp-filter);
       --prism-wallpaper-edge-tint: calc(var(--ag-prism-wp-blur) / 48px);
@@ -88,6 +108,9 @@
     }
     #ag-prism-wallpaper-root .ag-prism-wp-media {
       inset: 0; width: 100%; height: 100%; filter: none;
+    }
+    html[data-prism-codex][data-ag-cs-theme="light"] #ag-prism-wallpaper-root .ag-prism-wp-dim {
+      background: rgb(82 91 104 / calc(var(--ag-prism-wp-dim, .45) * .55));
     }
     .prism-wallpaper-edge {
       position: absolute; pointer-events: none;
@@ -134,18 +157,14 @@
     :where([data-prism-wallpaper-frame]) { position: relative; }
     [data-prism-wallpaper-frame] {
       isolation: isolate;
-      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%);
     }
     html[data-prism-codex]:not([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] {
       background: var(--prism-ambient-left) bottom / 100% 32% no-repeat,
         var(--prism-ambient-right) bottom / 100% 32% no-repeat, var(--prism-content) !important;
     }
-    html[data-ag-cs-theme="light"] [data-prism-wallpaper-frame] {
-      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 66%);
-    }
     html[data-prism-codex-wallpaper-swap] #ag-prism-wallpaper-root { transition: none; }
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
-      position: absolute; border-radius: inherit; background: var(--prism-content);
+      position: absolute; border-radius: inherit; background: var(--prism-wallpaper-base, var(--prism-content));
     }
     html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing] {
       background: transparent !important;

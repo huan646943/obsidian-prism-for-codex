@@ -3170,6 +3170,52 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor(wallpaperReady('conversation'), 'the wallpaper follows the conversation surface');
     assert.match(await cssValue(wallpaper, '--ag-prism-wp-conv-scrim'), /65%/);
     assert.notDeepEqual(await pixels(...canvasTarget, 1, 1), imagePixel, 'conversation scrim changes the painted pixels');
+    await openWallpaper();
+    assert.equal(await pick('palette', 'host'), true);
+    await evaluate('document.documentElement.dataset.theme = "light"');
+    for (const [setting, value] of [['opacity', 0.57], ['dim', 0.15], ['conv-overlay', 0.35]]) {
+      await setWallpaperSlider(setting, value);
+      await delay(40);
+    }
+    await closeSettings();
+    await waitFor(`getComputedStyle(document.querySelector('${wallpaperMedia}')).opacity === '0.57'`,
+      'the light theme uses the saved wallpaper opacity');
+    const lightPixel = await pixels(...canvasTarget, 1, 1);
+    assert.ok(lightPixel[0] - lightPixel[1] > 60,
+      `the light conversation preserves the red wallpaper's color separation (${lightPixel})`);
+    const scrimSelector = `document.querySelector('${wallpaper}')`;
+    const scrim = () => evaluate(`getComputedStyle(${scrimSelector}, '::after').backgroundColor`);
+    assert.match(await scrim(), /\/ 0\.20\d*\)/, 'the conversation retains a lighter reading scrim in light mode');
+    assert.equal(await evaluate(`(() => {
+      const response = document.createElement('div');
+      response.setAttribute('data-turn-response', '');
+      const text = document.createElement('p');
+      text.setAttribute('data-markdown-text-style', 'prose');
+      response.append(text);
+      document.querySelector('[data-prism-codex-surface="conversation"]').append(response);
+      const shadow = getComputedStyle(text).textShadow;
+      response.remove();
+      return shadow;
+    })()`), 'none', 'conversation text stays unshadowed over a light wallpaper');
+    await openWallpaper();
+    await toggleFullWindow();
+    await waitFor(fullWallpaper, 'light wallpaper moves to the full-window frame');
+    assert.match(await cssValue('[data-prism-codex-surface="conversation"]', 'background-image'), /\/ 0\.20\d*\)/,
+      'full-window light wallpaper uses the same lighter scrim');
+    await toggleFullWindow();
+    await waitFor(wallpaperReady('conversation'), 'light wallpaper returns to the conversation');
+    for (const [setting, expected] of [[0, /\/ 0\)/], [1, / 1\)$|^color\(srgb [^/]+\)$/]]) {
+      await setWallpaperSlider('conv-overlay', setting);
+      await delay(50);
+      assert.match(await scrim(), expected, 'the light scrim retains both slider endpoints');
+    }
+    await evaluate('document.documentElement.dataset.theme = "dark"');
+    assert.equal(await pick('palette', 'warm'), true);
+    for (const [setting, value] of [['opacity', 0.85], ['dim', 0], ['conv-overlay', 0.65]]) {
+      await setWallpaperSlider(setting, value);
+      await delay(40);
+    }
+    await closeSettings();
     await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
     await openWallpaper();
     const wallpaperPower = wallpaperSelector('enable-off');
