@@ -13,6 +13,11 @@
   const PICK_RPC_TIMEOUT_MS = 125000;
   const NO_TR_ATTRS = [['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'], ['data-agy-no-translate', 'true'], ['data-antigravity-zh-skip', '1'], ['data-ag-no-i18n', '']];
 
+  // Hot swaps destroy and recreate this client; parking the layer lets the next
+  // client adopt the same <video>/<img>, so the wallpaper never goes black.
+  const PARKED_KEY = '__agPrismWallpaperParked';
+  const PARKED_TTL_MS = 1500;
+
   const WALLPAPER_CSS = [
     '@property --ag-prism-wp-opacity{syntax:"<number>";inherits:false;initial-value:0.28}',
     '@property --ag-prism-wp-blur{syntax:"<length>";inherits:false;initial-value:4px}',
@@ -176,6 +181,7 @@
       }
     } catch {}
     let rootEl = null, dimEl = null, mediaEl = null, mediaTag = '', activeSrc = '', activeObjectUrl = '';
+    let parkTimer = null, parkedInfo = null;
     let renderMode = 'idle', lastError = '', blobFallbackTriedRev = -1, blobFallbackInFlight = false;
     let htmlObserver = null, bodyObserver = null, listenersBound = false, videoPausedByRule = false, adoptedSheet = null;
 
@@ -339,6 +345,49 @@
       clearCssVars();
     }
 
+    // On a hot swap the old client is destroyed and the next one created right after.
+    // Park the layer (media still running) so the next client adopts the same <video>/<img>
+    // and the wallpaper never flashes black. The object URL is deliberately left alive
+    // for a possible adopt; it is revoked when the parked layer is released instead.
+    function parkRootLayerForNextClient() {
+      if (!rootEl) { unmountRootLayer(); return; }
+      const parked = rootEl;
+      const info = { objectUrl: activeObjectUrl || '', mediaPath: state.mediaPath || '' };
+      try { parked.remove?.(); } catch {}
+      rootEl = null; dimEl = null; mediaEl = null; mediaTag = ''; activeSrc = ''; activeObjectUrl = '';
+      const html = doc.documentElement;
+      if (html) { html.removeAttribute(WALLPAPER_HTML_ATTR); html.removeAttribute(WALLPAPER_HOLE_ATTR); }
+      clearCssVars();
+      try { win[PARKED_KEY] = { root: parked, ...info }; } catch {}
+      if (parkTimer) { try { clearTimeout(parkTimer); } catch {} parkTimer = null; }
+      try { parkTimer = setTimeout(releaseParkedRootLayer, PARKED_TTL_MS); } catch {}
+    }
+
+    function revokeParkedObjectUrl(url) {
+      if (!url) return;
+      try {
+        const urlApi = win.URL || (typeof URL !== 'undefined' ? URL : null);
+        if (urlApi && typeof urlApi.revokeObjectURL === 'function') urlApi.revokeObjectURL(url);
+      } catch {}
+    }
+
+    function releaseParkedRootLayer() {
+      if (parkTimer) parkTimer = null;
+      let stash = null;
+      try { stash = win[PARKED_KEY] || null; if (stash) win[PARKED_KEY] = null; } catch {}
+      if (!stash?.root) return;
+      revokeParkedObjectUrl(stash.objectUrl);
+      const root = stash.root;
+      try {
+        const nodes = root.querySelectorAll ? root.querySelectorAll('video, img') : [];
+        for (let i = 0; i < nodes.length; i++) {
+          if (nodes[i].tagName === 'VIDEO') releaseVideoElement(nodes[i]);
+          try { nodes[i].remove?.(); } catch {}
+        }
+        root.remove?.();
+      } catch {}
+    }
+
     function ensureRootLayer() {
       const container = getMountPoint();
       if (destroyed || !container) return null;
@@ -346,6 +395,18 @@
         if (rootEl.parentElement !== container) container.insertBefore(rootEl, container.firstChild);
         return rootEl;
       }
+      // Adopt the layer parked by the previous client after a hot swap.
+      try {
+        const stash = win[PARKED_KEY];
+        if (stash?.root && stash.root.id === WALLPAPER_ROOT_ID) {
+          win[PARKED_KEY] = null;
+          rootEl = stash.root;
+          parkedInfo = { objectUrl: stash.objectUrl || '', mediaPath: stash.mediaPath || '' };
+          try { dimEl = rootEl.querySelector?.('.ag-prism-wp-dim') || null; } catch { dimEl = null; }
+          if (rootEl.parentElement !== container) container.insertBefore(rootEl, container.firstChild);
+          return rootEl;
+        }
+      } catch {}
       doc.getElementById?.(WALLPAPER_ROOT_ID)?.remove?.();
       const el = doc.createElement('div');
       el.id = WALLPAPER_ROOT_ID; markNoTrOwned(el);
@@ -393,6 +454,26 @@
       if (!layer) return;
       doc.documentElement?.setAttribute?.(WALLPAPER_HTML_ATTR, 'on');
       const wantTag = state.mediaType === 'video' ? 'VIDEO' : 'IMG', targetUrl = state.mediaUrl || '';
+      // A layer adopted from the previous client still holds its media node: reuse it
+      // when it shows the same wallpaper — identical URL (remote), or the same local
+      // file (whose blob URL is re-registered on every install). Otherwise drop it so
+      // the rebuild below does not stack a second node.
+      if (!mediaEl && targetUrl) {
+        const existing = layer.querySelector?.('.ag-prism-wp-media') || null;
+        const existingSrc = existing ? ((typeof existing.src === 'string' && existing.src) || existing.getAttribute?.('src') || '') : '';
+        const sameLocalFile = Boolean(parkedInfo && existingSrc.startsWith('blob:') && parkedInfo.mediaPath && parkedInfo.mediaPath === state.mediaPath);
+        if (existing && existing.tagName === wantTag && (existingSrc === targetUrl || sameLocalFile)) {
+          mediaEl = existing; mediaTag = wantTag; activeSrc = targetUrl;
+          if (sameLocalFile && parkedInfo.objectUrl) activeObjectUrl = parkedInfo.objectUrl;
+          renderMode = targetUrl.startsWith('blob:') ? 'local' : 'http'; lastError = '';
+          parkedInfo = null;
+        } else if (existing) {
+          revokeParkedObjectUrl(parkedInfo?.objectUrl);
+          if (existing.tagName === 'VIDEO') try { releaseVideoElement(existing); } catch {}
+          try { existing.remove?.(); } catch {}
+          parkedInfo = null;
+        }
+      }
       const needRebuild = !mediaEl || mediaTag !== wantTag || (renderMode !== 'blob-fallback' && activeSrc !== targetUrl) || (renderMode === 'blob-fallback' && state.rev !== blobFallbackTriedRev && targetUrl && targetUrl !== activeSrc);
       if (needRebuild) {
         unmountMediaNode(); blobFallbackInFlight = false;
@@ -586,7 +667,7 @@
         try { doc.removeEventListener?.('visibilitychange', onVisibilityChange); doc.removeEventListener?.('pointerdown', onDocPointerDown); } catch {}
         try { win.removeEventListener?.('blur', onWindowBlur); win.removeEventListener?.('focus', onWindowFocus); } catch {}
       }
-      unmountRootLayer();
+      parkRootLayerForNextClient();
       try {
         const orphanRoot = doc.getElementById ? doc.getElementById(WALLPAPER_ROOT_ID) : null;
         if (orphanRoot) {

@@ -666,7 +666,10 @@
         motionPreference.removeEventListener('change', client.syncVideoPlayback);
         client.destroy();
         if (root.__agPrismWallpaper === client) delete root.__agPrismWallpaper;
-        if (url) URL.revokeObjectURL(url);
+        // Keep the blob URL alive while the wallpaper client parks its layer for a
+        // successor client during a hot swap; the parked video keeps playing from it.
+        // (Released by the parked-layer TTL or the successor's own destroy.)
+        if (url && !root.__agPrismWallpaperParked) URL.revokeObjectURL(url);
         url = '';
         syncFrame();
         syncAccents();
