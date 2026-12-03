@@ -80,6 +80,7 @@
       --prism-wallpaper-edge-tint: calc(var(--ag-prism-wp-blur) / 48px);
       --prism-wallpaper-sidebar-width: 0px;
     }
+    html[data-prism-codex-wallpaper-swap] #ag-prism-wallpaper-root { transition: none; }
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
       --prism-wallpaper-sidebar-width: var(--prism-wallpaper-measured-sidebar, var(--app-shell-left-panel-width, 0px));
       --prism-wallpaper-sidebar-filter: blur(min(30px, calc(2.5 * var(--ag-prism-wp-blur))));
@@ -135,13 +136,14 @@
       isolation: isolate;
       --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%);
     }
-    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"]) [data-prism-wallpaper-frame] {
+    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] {
       background: var(--prism-ambient-left) bottom / 100% 32% no-repeat,
         var(--prism-ambient-right) bottom / 100% 32% no-repeat, var(--prism-content) !important;
     }
     html[data-ag-cs-theme="light"] [data-prism-wallpaper-frame] {
       --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 66%);
     }
+    html[data-prism-codex-wallpaper-swap] #ag-prism-wallpaper-root { transition: none; }
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
       position: absolute; border-radius: inherit; background: var(--prism-content);
     }
@@ -152,46 +154,46 @@
       [data-app-shell-tab-panel-controller="right"][data-tab-id^="workspace-new-tab:"] [data-new-tab-scroll-root] {
       background: var(--prism-workspace-new-tab-fill, transparent) !important;
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame]
       [data-prism-workspace-new-tab-backing] {
       --prism-workspace-new-tab-fill: linear-gradient(to bottom,
         color-mix(in srgb, var(--prism-content) 22%, transparent),
         color-mix(in srgb, var(--prism-content) 38%, transparent));
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame] :is(
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] :is(
       [data-app-shell-surface-backing], [data-app-shell-workspace], [data-app-shell-main-content-layout],
       [data-app-shell-main-surface], [data-includes-composer]
     ):not([data-prism-codex-surface="conversation"]) {
       background: transparent !important;
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame]
       [data-app-shell-main-surface] [class~="electron:before:bg-surface"]::before {
       background: transparent !important;
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
       background: linear-gradient(to bottom,
         color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
         color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
     }
     /* Codex scrolls the transcript behind its titlebar and paints a separate fade over it.
        A class selector inside an unanchored :has() restyles the whole shell on every host class change. */
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
       [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ [data-prism-codex-surface="conversation"],
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
       [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ * [data-prism-codex-surface="conversation"] {
       --prism-wallpaper-titlebar-overlap: max(0px, calc(
         var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
       ));
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-app-shell-main-content-layout]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
       [class~="opacity-(--app-shell-content-fade-opacity,1)"]:has(~ [data-prism-codex-surface="conversation"], ~ * [data-prism-codex-surface="conversation"]) {
       background-image: none;
     }
-    html[data-prism-codex][data-ag-prism-wallpaper="on"] [data-prism-codex-surface="conversation"]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-codex-surface="conversation"]
       [data-app-action-timeline-scroll]:has([data-thread-user-message-navigation-content]) {
       clip-path: inset(var(--prism-wallpaper-titlebar-overlap) 0 0);
     }
-    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
+    html[data-prism-codex]:not([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
       background: transparent !important;
     }
     html[data-prism-codex] [data-prism-wallpaper-frame]
@@ -561,6 +563,7 @@
         syncAccents();
         syncOptions();
         client.applyConfig(current);
+        root.__codexPrismWallpaperSwap?.sync(current);
         if (url !== previousUrl && previousUrl) URL.revokeObjectURL(previousUrl);
         if (change) events.postMessage('changed');
         if (url && config.useWallpaperAccent && config.hue === undefined) sampleSavedImage(blob, config.rev);

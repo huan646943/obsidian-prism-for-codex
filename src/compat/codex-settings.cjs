@@ -10,11 +10,11 @@
     en: {
       title: 'Prism updates', current: 'Current version', latest: 'Latest version', check: 'Check for updates',
       install: 'Download and install', retry: 'Retry installation', automatic: 'Automatic updates', notes: 'Release notes',
-      automaticHint: 'Checks for and downloads updates automatically. Installs them when Codex quits.',
+      automaticHint: 'Checks for updates automatically and installs them without closing Codex.',
       unavailable: 'Waiting for the local update service.',
       idle: '', checking: 'Checking for updates…', available: 'An update is available.',
-      downloading: 'Downloading and verifying the update…', staged: 'Update ready. Quit Codex to apply it.',
-      'staged-paused': 'Update downloaded. Choose Download and install to queue it.',
+      downloading: 'Downloading and verifying the update…', staged: 'Update ready. It installs automatically.',
+      'staged-paused': 'Update downloaded. Choose Download and install to install it.',
       offline: 'Could not reach GitHub. Try checking again.', currentResult: 'You’re up to date.',
       'verification-failed': 'The update could not be downloaded or verified. Your current version is still installed.',
       'apply-failed': 'The update could not be installed. Try again or use the GitHub release page.',
@@ -22,11 +22,11 @@
     zh: {
       title: 'Prism 更新', current: '当前版本', latest: '最新版本', check: '检查更新',
       install: '下载并安装', retry: '重试安装', automatic: '自动更新', notes: '更新说明',
-      automaticHint: '自动检查并下载更新，退出 Codex 后安装。',
+      automaticHint: '自动检查更新，不退出 Codex 就能安装。',
       unavailable: '等待本机更新服务连接。',
       idle: '', checking: '正在检查更新…', available: '有新版本可用。',
-      downloading: '正在下载并验证更新…', staged: '更新已就绪，正常退出 Codex 后会安装。',
-      'staged-paused': '更新已下载。点击「下载并安装」后会在 Codex 退出时安装。',
+      downloading: '正在下载并验证更新…', staged: '更新已就绪，将自动安装。',
+      'staged-paused': '更新已下载。点击「下载并安装」即可安装。',
       offline: '暂时无法连接 GitHub，请重试。', currentResult: '已是最新版本。',
       'verification-failed': '无法下载或验证更新包，当前版本仍可使用。',
       'apply-failed': '更新安装失败，可以重试或前往 GitHub 发布页。',
@@ -246,7 +246,7 @@
   function create({ onChange, onOpen, isWarning, editorSelector }) {
     const panel = root.__agPrismSettingsPanel;
     const wallpaper = root.__codexPrismWallpaper.create();
-    const defaults = { ...panel.getDefaultSettingsPatch(), targetFps: '120', typingEffects: 'glow' };
+    const defaults = { ...panel.getDefaultSettingsPatch(), targetFps: '120', typingEffects: 'rainbow' };
     const i18n = root.__agCsI18nCore;
     let config = { ...defaults, ...validated({ ...stored }) };
     const get = name => config[name];

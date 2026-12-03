@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import { execFileSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const output = process.argv[2];
@@ -24,6 +26,15 @@ const file = 'Prism-for-Codex-macOS-universal.dmg';
 const packagePath = resolve(output, file);
 const { size } = statSync(packagePath);
 if (size < 1 || size > 64 * 1024 * 1024) throw new Error('The installer is outside the supported size limits.');
+const mount = mkdtempSync(join(tmpdir(), 'prism-sign-'));
+try {
+  execFileSync('/usr/bin/hdiutil', ['attach', packagePath, '-readonly', '-nobrowse', '-mountpoint', mount], { stdio: 'ignore' });
+  const bundled = execFileSync('/usr/bin/defaults', ['read', join(mount, 'Prism for Codex.app/Contents/Info'), 'CFBundleShortVersionString']).toString().trim();
+  if (bundled !== version) throw new Error(`The installer contains ${bundled}, but codex-package.json is ${version}.`);
+} finally {
+  try { execFileSync('/usr/bin/hdiutil', ['detach', mount], { stdio: 'ignore' }); } catch {}
+  rmSync(mount, { recursive: true, force: true });
+}
 const sha256 = createHash('sha256').update(readFileSync(packagePath)).digest('hex');
 const payload = Buffer.from(JSON.stringify({ version, file, sha256, size }));
 const envelope = { payload: payload.toString('base64'), signature: sign(null, payload, key).toString('base64') };

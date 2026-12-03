@@ -422,7 +422,6 @@ private final class Watcher {
                 """) as? Bool
             guard isCodex == true else { return nil }
             _ = try await connection.evaluate("""
-                window.__codexPrism?.remove();
                 \(bundle.source)
                 ;if (window.__codexPrism) window.__codexPrismRevision = '\(bundle.revision)';
                 """)
@@ -466,7 +465,9 @@ private final class Watcher {
                 \(paint)
             }
             """
-        let bundle = ([paint] + modules + [adapter[1]]).joined(separator: "\n;\n")
+        let swap = try String(contentsOf: resources.appendingPathComponent("codex-wallpaper-swap.cjs"), encoding: .utf8)
+        let handoff = "window.__codexPrismWallpaperSwap.capture(); window.__codexPrism?.remove();"
+        let bundle = ([swap, handoff, paint] + modules + [adapter[1]]).joined(separator: "\n;\n")
         let mascots = try ["mascot-hop-transition.js", "dual-mascot-rig.js"].map { name in
             try String(contentsOf: resources.appendingPathComponent(name), encoding: .utf8)
         }.joined(separator: "\n;\n")

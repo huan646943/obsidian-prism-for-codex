@@ -223,7 +223,6 @@ final class CodexUpdateController {
     private let preferences: UserDefaults
     private let source = CodexUpdateSource()
     private let startApply: () async throws -> Void
-    private let hostIsRunning: () -> Bool
     private let clock = ContinuousClock()
     private var nextCheck: ContinuousClock.Instant?
     private var nextApply: ContinuousClock.Instant?
@@ -231,11 +230,11 @@ final class CodexUpdateController {
     private var work: Task<Void, Never>?
     private var phase = "idle"
 
-    init(stage: CodexUpdateStage, preferences: UserDefaults, hostIsRunning: @escaping () -> Bool,
-         startApply: @escaping () async throws -> Void) {
+    init(stage: CodexUpdateStage, preferences: UserDefaults, startApply: @escaping () async throws -> Void) {
         self.stage = stage
         self.preferences = preferences
-        self.hostIsRunning = hostIsRunning
+        // Automatic updates are on by default; an explicit user "auto-off" still wins.
+        preferences.register(defaults: ["automatic": true])
         self.startApply = startApply
     }
 
@@ -269,7 +268,7 @@ final class CodexUpdateController {
 
     func tick() {
         guard work == nil else { return }
-        if stage.pending && !stage.failed && (automatic || manualApply), !hostIsRunning(),
+        if stage.pending && !stage.failed && (automatic || manualApply),
            nextApply.map({ clock.now >= $0 }) ?? true {
             nextApply = clock.now.advanced(by: .seconds(30))
             work = Task {
