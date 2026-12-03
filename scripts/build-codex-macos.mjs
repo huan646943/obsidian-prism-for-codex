@@ -19,7 +19,7 @@ const assets = [
   'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
   'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js',
   'src/compat/codex-settings.cjs', 'installer/macos/Codex/codex-package.json', 'installer/macos/Codex/update-public-key.hex',
-  'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
+  'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs', 'src/compat/codex-wallpaper-swap.cjs',
   'dual-mascot-rig.js', 'src/runtime/mascot-hop-transition.js', 'src/compat/codex-mascot-roof.cjs', 'src/compat/codex-typing-effects.cjs',
   'src/compat/codex-runtime.cjs', 'src/compat/codex-style.css', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs', 'src/compat/codex-context-card.cjs',
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',

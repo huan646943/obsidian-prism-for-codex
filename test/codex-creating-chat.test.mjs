@@ -334,6 +334,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
   const recordMascotActions = `
+    (() => {
     window.petEvents = [];
     const mountPets = window.__agDualMascotRig.mountDualMascotStage;
     window.__agDualMascotRig.mountDualMascotStage = (...args) => {
@@ -346,6 +347,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       window.fixturePetStage = stage;
       return stage;
     };
+    })();
   `;
   const bundle = [settings, style, ...modules.map(asset), asset('src/runtime/mascot-hop-transition.js'),
     asset('dual-mascot-rig.js'), recordMascotActions, runtime].join('\n;\n');
@@ -2549,13 +2551,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     })()`;
     await evaluate(captureTypingGeometry);
     try {
-      await send('Input.insertText', { text: 'Glow' });
+      await send('Input.insertText', { text: 'Rainbow' });
       await finishFrame();
     } finally {
       assert.equal(await evaluate('fixtureEndTypingGeometry()'), 0, 'typing effects do not measure a range during native input');
     }
-    assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length`), 3,
-      'typing effects default to glow');
+    assert.equal(await evaluate(`document.querySelectorAll('[data-prism-typing-particle="rainbow"]').length`), 8,
+      'typing effects default to rainbow');
     const effects = [
       ['glow', 3, 310, 5], ['rainbow', 8, 420, 6],
       ['fireworks', 12, 560, 8], ['stars', 7, 450, 10],
@@ -3182,6 +3184,21 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'the same action stays focused and becomes the enable button');
     await clickWallpaper('enable-on');
     await waitFor(wallpaperReady('home'), 'enable restores the chosen file');
+    const replacementPng = await evaluate(`(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#19aa63';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL().split(',')[1];
+    })()`);
+    writeFileSync(wallpaperImage, Buffer.from(replacementPng, 'base64'));
+    await selectWallpaper(wallpaperImage);
+    await waitFor(wallpaperPending, 'an updated file with the same name is staged');
+    await clickWallpaper('apply-btn');
+    await waitFor(`document.querySelector('${wallpaperMedia}')?.naturalWidth === 128`,
+      'the new image is rendered even when the file name matches');
     const invalidPath = join(profile, 'invalid.png');
     writeFileSync(invalidPath, 'not an image');
     await selectWallpaper(invalidPath);
@@ -3299,6 +3316,34 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor('window.__agPrismWallpaper.bridge.getConfig().then(result => result.config?.useWallpaperAccent)',
       'the image color preference is saved');
     if (wallpaperMediaDir) assert.equal(await themeAttr('data-prism-wallpaper-accent'), null, 'video keeps the regular accent');
+    if (wallpaperMediaDir) {
+      await closeSettings();
+      await evaluate("dispatchEvent(new Event('focus'))");
+      await waitFor(`document.querySelector('${wallpaperMedia}')?.currentTime > .15`, 'video is playing before the upgrade');
+      await evaluate(`(() => {
+        const oldMedia = document.querySelector('${wallpaperMedia}');
+        window.fixtureOldWallpaperUrl = oldMedia.src;
+        window.fixtureWallpaperRevoked = false;
+        const revoke = URL.revokeObjectURL;
+        URL.revokeObjectURL = function (url) {
+          if (url === fixtureOldWallpaperUrl) fixtureWallpaperRevoked = true;
+          return revoke.call(this, url);
+        };
+      })()`);
+      await evaluate(asset('src/compat/codex-wallpaper-swap.cjs'));
+      await evaluate('window.__codexPrismWallpaperSwap.capture(); window.__codexPrism.remove()');
+      assert.equal(await evaluate(`(() => {
+        const cover = document.querySelector('div[data-prism-codex-wallpaper-swap] canvas');
+        return !!cover && cover.checkVisibility() &&
+          cover.getContext('2d').getImageData(cover.width / 2, cover.height / 2, 1, 1).data[3] === 255;
+      })()`), true, 'a painted frame survives the legacy renderer teardown');
+      assert.equal(await evaluate('fixtureWallpaperRevoked'), true, 'the legacy local Blob URL is revoked');
+      await mountBundle();
+      await waitFor(`!document.querySelector('div[data-prism-codex-wallpaper-swap]') &&
+        document.querySelector('${wallpaperMedia}')?.getVideoPlaybackQuality().totalVideoFrames > 2`,
+      'the snapshot is released and the replacement player renders frames');
+      await openWallpaper();
+    }
     await clickWallpaper('enable-off');
     await waitFor(`!document.querySelector('${wallpaper}')`, 'the wallpaper stops before restarting');
     await closeSettings();

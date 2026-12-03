@@ -133,7 +133,7 @@ const LEGACY_SIZE_RATCHET = Object.freeze({
   'vendor/thought-translator/thought-client.js': { maxLines: 4314, maxBytes: 165338 },
   'vendor/thought-translator/thought-settings-ui.js': { maxLines: 2224, maxBytes: 110194 },
   'vendor/thought-translator/translator-service.mjs': { maxLines: 4453, maxBytes: 176883 },
-  'vendor/wallpaper/wallpaper-client.js': { maxLines: 855, maxBytes: 41500 },
+  'vendor/wallpaper/wallpaper-client.js': { maxLines: 855, maxBytes: 36850 },
   'vendor/wallpaper/wallpaper-service.mjs': { maxLines: 1791, maxBytes: 58950 },
   'vial-core.js': { maxLines: 1776, maxBytes: 74852 },
   'workbench/app.js': { maxLines: 4832, maxBytes: 224677 },

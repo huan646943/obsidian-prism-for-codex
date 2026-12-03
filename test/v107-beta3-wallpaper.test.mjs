@@ -1118,10 +1118,9 @@ test('wallpaper-client.js: 0 innerHTML, 0 :has(), balanced CSS, Browser Hole avo
   assert.equal(imgEl.src, env.createdUrls[0].url);
   assert.equal(client.getState().renderMode, 'blob-fallback');
 
-  // 6) destroy() parks the layer (detached, URL kept alive for a successor client),
-  // removes <style> + html attr + CSS vars + listeners; the parked URL is revoked
-  // when the parked layer is released (1.5s TTL, no successor showed up).
+  // 6) destroy() revokes ObjectURL, removes DOM + <style> + html attr + CSS vars + listeners
   client.destroy();
+  assert.deepEqual(env.revokedUrls, [env.createdUrls[0].url], 'destroy() must revoke active ObjectURL');
   assert.equal(env.doc.getElementById('ag-prism-wallpaper-root'), null);
   assert.equal(env.doc.getElementById('ag-prism-wallpaper-css'), null);
   assert.equal(env.html.getAttribute('data-ag-prism-wallpaper'), null);
@@ -1131,11 +1130,6 @@ test('wallpaper-client.js: 0 innerHTML, 0 :has(), balanced CSS, Browser Hole avo
   assert.equal(env.docListeners.get('visibilitychange')?.size || 0, 0);
   assert.equal(env.winListeners.get('blur')?.size || 0, 0);
   assert.equal(env.winListeners.get('focus')?.size || 0, 0);
-  const t0 = Date.now();
-  while (env.revokedUrls.length === 0 && Date.now() - t0 < 3000) {
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  assert.deepEqual(env.revokedUrls, [env.createdUrls[0].url], 'parked ObjectURL must be revoked on release');
 });
 
 // ── 5. Localized Settings UI & settings-panel.js Slot Integration ──
