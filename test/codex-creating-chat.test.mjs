@@ -1040,8 +1040,50 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   })()`), true, 'the watcher loads the hop module when a prior version already left the rig in the renderer');
   assert.equal(await evaluate(`(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
-    return Math.abs(stage.getBoundingClientRect().width - stage.parentElement.getBoundingClientRect().width) <= 2;
+    const composer = document.querySelector('[data-prism-codex-composer]');
+    return Math.abs(stage.getBoundingClientRect().width - composer.getBoundingClientRect().width) <= 2;
   })()`), true, 'the pet stage extends across the composer instead of confining the roster to the right corner');
+  await evaluate(`(() => {
+    const shell = document.querySelector('[data-composer-surface-overflow]');
+    shell.removeAttribute('data-composer-surface-overflow');
+    shell.setAttribute('data-composer-overflow', '');
+    shell.style.overflow = 'auto';
+    window.__codexPrism.refresh();
+  })()`);
+  await waitFor(`(() => {
+    const shell = document.querySelector('[data-composer-overflow]');
+    const stage = document.querySelector('[data-prism-codex-pets]');
+    return shell.hasAttribute('data-prism-codex-composer-shell') && !shell.contains(stage);
+  })()`, 'modern composer keeps the mascot stage outside its scroll container');
+  assert.deepEqual(await evaluate(`(() => {
+    const shell = document.querySelector('[data-composer-overflow]');
+    const { overflowY, scrollbarWidth } = getComputedStyle(shell);
+    return [overflowY, scrollbarWidth, Math.max(0, shell.scrollWidth - shell.clientWidth)];
+  })()`), ['auto', 'none', 0], 'the composer keeps vertical scrolling without rails or horizontal overflow');
+  assert.ok(await evaluate(`(() => {
+    const shell = document.querySelector('[data-composer-overflow]');
+    const editor = shell.querySelector('[role="textbox"]');
+    shell.style.maxHeight = '110px';
+    editor.style.minHeight = '240px';
+    shell.scrollTop = 60;
+    const scroll = shell.scrollTop;
+    shell.scrollTop = 0;
+    shell.style.removeProperty('max-height');
+    editor.style.removeProperty('min-height');
+    return scroll;
+  })()`) > 0, 'a long draft can still scroll within the native composer shell');
+  await evaluate(`(() => {
+    document.querySelector('[data-composer-overflow]').closest('[data-codex-composer-root]').style.overflow = 'hidden';
+    dispatchEvent(new Event('resize'));
+  })()`);
+  await waitFor(`!document.querySelector('[data-composer-overflow]').closest('[data-codex-composer-root]')
+    .contains(document.querySelector('[data-prism-codex-pets]'))`, 'a clipping composer root also gives way to the enclosing pane');
+  await evaluate(`(() => {
+    document.querySelector('[data-composer-overflow]').closest('[data-codex-composer-root]').style.removeProperty('overflow');
+    dispatchEvent(new Event('resize'));
+  })()`);
+  await waitFor(`document.querySelector('[data-composer-overflow]').closest('[data-codex-composer-root]')
+    .contains(document.querySelector('[data-prism-codex-pets]'))`, 'the pet stage returns to the local root when clipping clears');
   const aboveComposerHits = await evaluate(`(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const actor = stage.querySelector('.ag-v2-mascot-actor');
@@ -1273,6 +1315,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.deepEqual(await evaluate(footerStats), { chips:['cache', 'context'], beforeModel:true },
     'replacing the native model wrapper keeps the existing statistics block on the left');
   assert.equal(await evaluate(`(${context}) === waitingContext`), true);
+  await evaluate(`(() => {
+    const model = document.querySelector('button[data-selected-reasoning-effort]');
+    Object.assign(model.parentElement.style, { display: 'flex', justifyContent: 'flex-end', minWidth: '240px' });
+    window.__codexPrism.refresh();
+  })()`);
+  await waitFor(`(() => {
+    const model = document.querySelector('button[data-selected-reasoning-effort]');
+    const bar = document.querySelector('[data-prism-codex-context]');
+    return bar?.parentElement === model.parentElement && bar.nextElementSibling === model;
+  })()`, 'the rebuilt flex toolbar mounts statistics immediately beside its model button');
+  await evaluate(`(() => {
+    document.querySelector('button[data-selected-reasoning-effort]').parentElement.removeAttribute('style');
+    window.__codexPrism.refresh();
+  })()`);
   const toolbarScreenshot = process.env.PRISM_TEST_STATS_TOOLBAR_SCREENSHOT;
   if (toolbarScreenshot) {
     await evaluate(`(${context}).blur()`);
@@ -1340,6 +1396,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await click(vialToggle);
   assert.equal(await evaluate('window.__agCsPulseBridgeInst.getDebugState().mode'), 'bar', 'the card control remains clickable');
   assert.equal(await evaluate(hasOnlyRing), true, 'switching the card to a bar cannot switch the footer ring');
+  await settleQueue();
+  assert.equal(await evaluate(`(() => {
+    const button = ${vialToggle};
+    const box = button.getBoundingClientRect();
+    return button.contains(button.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })()`), true, 'the repainted card toggle remains visible above the composer shell');
   await click(vialToggle);
   assert.equal(await evaluate('window.__agCsPulseBridgeInst.getDebugState().mode'), 'vial', 'the original physical vial can be restored');
   await delay(900);
@@ -2121,6 +2183,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await evaluate(`document.documentElement.dataset.theme = "${theme}"; fixture.scene('home')`);
     await closeSettings();
     await send('Emulation.setDeviceMetricsOverride', { width: 640, height: 515, deviceScaleFactor: 1, mobile: false });
+    await settleQueue();
     const home = '[data-composer-utility-bar-variant="home"]';
     assert.equal(await cssValue(home + ' [data-composer-body]', 'border-radius'), '22px');
     assert.equal(await evaluate(`(() => {

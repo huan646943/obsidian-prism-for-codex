@@ -2,10 +2,14 @@
 (() => {
   globalThis.__codexPrismCreateContextCard = ({
     contextButton, permissionsControl, nativePopoverObserver,
-    getTelemetry, hasPermissionWarning, setSuspendedStatistics,
+    getTelemetry, getCardBounds, hasPermissionWarning, setSuspendedStatistics,
   }) => {
     const statisticsButton = 'button[data-card]';
     const contextSkin = `
+      #context-card:popover-open {
+        position: fixed; inset: auto; left: var(--prism-card-left); bottom: var(--prism-card-bottom);
+        margin: 0; width: var(--prism-card-width); overflow: visible;
+      }
       :host([data-prism-codex-context]) .bar > :is([data-card="five"], [data-card="week"], [data-card="speed"]) {
         display: none !important;
       }
@@ -84,6 +88,29 @@
       const button = bar?.shadowRoot?.querySelector(statisticsButton + '[aria-expanded="true"]');
       return button ? { bar, button } : null;
     }
+
+    function syncStatisticsPlacement() {
+      const bar = getTelemetry()?.getPrimaryBar();
+      const card = bar?.shadowRoot?.getElementById('context-card');
+      if (!card?.showPopover) return;
+      const open = card.matches(':popover-open');
+      if (card.hidden || card.inert) {
+        if (open) card.hidePopover();
+        return;
+      }
+      const bounds = getCardBounds();
+      const anchor = bar.getBoundingClientRect();
+      const left = Math.max(8, bounds.left + 8);
+      const right = Math.min(innerWidth - 8, bounds.right - 8);
+      const width = Math.min(304, Math.max(0, right - left));
+      card.style.setProperty('--prism-card-left', `${Math.max(left, Math.min(right - width, anchor.right - width))}px`);
+      card.style.setProperty('--prism-card-bottom', `${innerHeight - anchor.top + 10}px`);
+      card.style.setProperty('--prism-card-width', `${width}px`);
+      if (!open) {
+        card.setAttribute('popover', 'manual');
+        card.showPopover();
+      }
+    }
     function closeStatistics() {
       const active = activeStatistics();
       if (!active) return;
@@ -122,6 +149,7 @@
       if (parked) card.style.setProperty('visibility', 'hidden', 'important');
       else card.style.removeProperty('visibility');
     }
-    return { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside, parkStatisticsCard };
+    return { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
+      parkStatisticsCard, syncStatisticsPlacement };
   };
 })();
