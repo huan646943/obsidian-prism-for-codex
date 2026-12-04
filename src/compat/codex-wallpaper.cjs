@@ -6,7 +6,19 @@
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true,
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3,
+  };
+  const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
+  const idleLabels = {
+    en: ['Pause video when idle', 'min'],
+    'zh-CN': ['闲置多久后暂停视频', '分钟'],
+    'zh-TW': ['閒置多久後暫停影片', '分鐘'],
+    ja: ['操作がないとき動画を一時停止', '分'],
+    ko: ['유휴 상태일 때 동영상 일시 정지', '분'],
+    es: ['Pausar el vídeo tras un periodo de inactividad', 'min'],
+    fr: ['Mettre la vidéo en pause après une période d’inactivité', 'min'],
+    de: ['Video bei Inaktivität pausieren', 'Min.'],
+    tr: ['Boştayken videoyu duraklat', 'dk.'],
   };
   const formats = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
@@ -440,6 +452,10 @@
       ))) syncWorkspace();
     });
     let answering = false;
+    let backgroundTask = false;
+    let idleSince = Date.now();
+    let idleTimer;
+    let idlePaused = false;
     let config = defaults;
     const controls = new Map();
     let samplingRevision;
@@ -447,7 +463,70 @@
     let revision = 0;
     let destroyed = false;
     let pending;
+    let idleControl;
     database.catch(() => {});
+
+    function syncIdleTimer() {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+      const active = Boolean(url && config.mediaType === 'video' && !answering && !backgroundTask);
+      const remaining = idleSince + config.idlePauseMinutes * 60_000 - Date.now();
+      const next = active && remaining <= 0;
+      if (active && !next) idleTimer = setTimeout(syncIdleTimer, remaining);
+      if (idlePaused === next) return;
+      idlePaused = next;
+      client.syncVideoPlayback();
+    }
+
+    function recordActivity(event) {
+      if (!event.isTrusted || !url || config.mediaType !== 'video') return;
+      idleSince = Date.now();
+      if (idleTimer === undefined) syncIdleTimer();
+    }
+
+    function syncIdleControl() {
+      if (!idleControl) return;
+      const { input, value, unit } = idleControl;
+      input.value = String(config.idlePauseMinutes);
+      value.textContent = `${input.value} ${unit}`;
+      input.setAttribute('aria-valuetext', value.textContent);
+    }
+
+    function mountIdleControl(container, lang) {
+      const grid = container.querySelector('.ag-prism-wp-sliders');
+      if (!grid) return;
+      const [label, unit] = idleLabels[lang] || idleLabels.en;
+      if (idleControl?.grid !== grid) {
+        const item = document.createElement('label');
+        item.className = 'ag-prism-wp-slider-item';
+        const heading = document.createElement('span');
+        heading.className = 'ag-prism-wp-slider-head';
+        const title = document.createElement('span');
+        const value = document.createElement('span');
+        value.className = 'ag-prism-wp-slider-val';
+        value.setAttribute('aria-hidden', 'true');
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'range', min: '1', max: '15', step: '1' });
+        input.className = 'ag-prism-wp-range';
+        input.dataset.testid = 'prism-wp-idle-pause';
+        input.addEventListener('input', () => {
+          value.textContent = `${input.value} ${idleControl.unit}`;
+          input.setAttribute('aria-valuetext', value.textContent);
+        });
+        input.addEventListener('change', async () => {
+          const result = await bridge.saveConfig({ idlePauseMinutes: input.valueAsNumber });
+          if (!result.ok) syncIdleControl();
+        });
+        heading.append(title, value);
+        item.append(heading, input);
+        grid.append(item);
+        idleControl = { grid, input, title, value, unit };
+      }
+      idleControl.unit = unit;
+      idleControl.title.textContent = label;
+      idleControl.input.setAttribute('aria-label', label);
+      syncIdleControl();
+    }
 
     function syncWorkspace() {
       // @host-compat: the tab panel and its opaque backing are separate native elements.
@@ -573,14 +652,18 @@
         const { blob, name, ...saved } = await transaction(await database, change);
         if (destroyed) return { ok: false, code: 'bridge-disposed' };
         config = saved;
+        if (!validIdleMinutes(config.idlePauseMinutes)) config.idlePauseMinutes = defaults.idlePauseMinutes;
         const previousUrl = url;
         if (!config.enabled || !blob) url = '';
         else if (revision !== config.rev || !url) url = URL.createObjectURL(blob);
         revision = config.rev;
+        if (previousUrl !== url) idleSince = Date.now();
         const current = { ...config, mediaPath: name, mediaUrl: url, serverRunning: Boolean(url) };
         syncFrame();
         syncAccents();
         syncOptions();
+        syncIdleControl();
+        syncIdleTimer();
         client.applyConfig(current);
         root.__codexPrismWallpaperSwap?.sync(current);
         if (url !== previousUrl && previousUrl) URL.revokeObjectURL(previousUrl);
@@ -607,6 +690,7 @@
           ...config,
           ...Object.fromEntries(Object.entries(patch).filter(([key]) => persistedKeys.has(key))),
           enabled: Boolean(config.blob && (patch.enabled ?? config.enabled)),
+          idlePauseMinutes: validIdleMinutes(patch.idlePauseMinutes) ? patch.idlePauseMinutes : config.idlePauseMinutes,
           ...(selected && { ...selected, rev: config.rev + 1, enabled: true }),
         }));
         if (result.ok && pending === selected) pending = undefined;
@@ -645,10 +729,13 @@
           layer.append(strip);
         }
       },
-      shouldPause: () => motionPreference.matches || !(frame || surface)?.isConnected ||
+      shouldPause: () => idlePaused || motionPreference.matches || !(frame || surface)?.isConnected ||
         (answering && document.documentElement.dataset.agCsPerfMode === 'performance'),
     });
     root.__agPrismWallpaper = client;
+    for (const event of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input']) {
+      document.addEventListener(event, recordActivity, { capture: true, passive: true, signal: lifetime.signal });
+    }
     events.addEventListener('message', () => void sync());
     motionPreference.addEventListener('change', client.syncVideoPlayback);
     void sync();
@@ -657,7 +744,15 @@
       setAnswering(next) {
         if (answering === next) return;
         answering = next;
+        idleSince = Date.now();
+        syncIdleTimer();
         client.syncVideoPlayback();
+      },
+      setBackgroundTask(next) {
+        if (backgroundTask === next) return;
+        backgroundTask = next;
+        idleSince = Date.now();
+        syncIdleTimer();
       },
       setSurface(next) {
         if (surface === next) { client.syncVideoPlayback(); return; }
@@ -674,6 +769,7 @@
           blur.parentElement.querySelector('.ag-prism-wp-slider-head span').textContent = label;
         }
         mountOption(container.querySelector('.ag-prism-wp-path-row'), 'useWallpaperAccent', accent);
+        mountIdleControl(container, lang);
         mountOption(container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]'),
           'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
         syncOptions();
@@ -684,6 +780,8 @@
       },
       destroy() {
         destroyed = true;
+        lifetime.abort();
+        clearTimeout(idleTimer);
         events.close();
         motionPreference.removeEventListener('change', client.syncVideoPlayback);
         client.destroy();

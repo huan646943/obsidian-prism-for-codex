@@ -3346,6 +3346,52 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         await waitFor(`(${player})?.currentTime > .08 && !(${player}).paused`, extension + ' video advances when focused');
         assert.equal(await evaluate(`(${player}).muted && (${player}).loop`), true);
         if (extension === 'mp4') {
+          const idleSlider = wallpaperSelector('idle-pause');
+          await openWallpaper();
+          assert.deepEqual(await evaluate(`[ (${idleSlider}).min, (${idleSlider}).max, (${idleSlider}).value ]`), ['1', '15', '3']);
+          await evaluate(`(() => {
+            const now = Date.now, timeout = window.setTimeout, clear = window.clearTimeout;
+            let clock = now(), pending;
+            Date.now = () => clock;
+            window.setTimeout = (callback, ms, ...args) => {
+              if (callback.name !== 'syncIdleTimer') return timeout(callback, ms, ...args);
+              pending = { callback, at: clock + ms };
+              return -41;
+            };
+            window.clearTimeout = id => { if (id === -41) pending = undefined; else clear(id); };
+            window.wallpaperClock = {
+              tick(ms) {
+                clock += ms;
+                if (pending?.at <= clock) {
+                  const callback = pending.callback;
+                  pending = undefined;
+                  callback();
+                }
+              },
+              restore() {
+                Date.now = now; window.setTimeout = timeout; window.clearTimeout = clear;
+                delete window.wallpaperClock;
+              }
+            };
+          })()`);
+          await setWallpaperSlider('idle-pause', 1);
+          await closeSettings();
+          await evaluate('fixture.sidebarRunning("two", true)');
+          await delay(40);
+          await evaluate('wallpaperClock.tick(120000)');
+          assert.equal(await evaluate(`(${player}).paused`), false, 'a different running conversation prevents idle pause');
+          await evaluate('fixture.sidebarRunning("two", false)');
+          await delay(40);
+          await evaluate('wallpaperClock.tick(59000)');
+          assert.equal(await evaluate(`(${player}).paused`), false, 'the minute starts after the last task ends');
+          await key('ArrowLeft', 37);
+          await evaluate('wallpaperClock.tick(59000)');
+          assert.equal(await evaluate(`(${player}).paused`), false, 'real keyboard input restarts the countdown');
+          await evaluate('wallpaperClock.tick(1000)');
+          await waitFor(`(${player}).paused`, 'foreground video pauses after one idle minute');
+          await key('ArrowLeft', 37);
+          await expectVideoFrames('interacting with Codex resumes the same player');
+          await evaluate('wallpaperClock.restore()');
           await openWallpaper();
           assert.equal(await pick('typingEffects', 'glow'), true);
           await closeSettings();
@@ -3474,6 +3520,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await openWallpaper();
   await waitFor(`(${wallpaperSelector('status')}).textContent === '已关闭 · 已记住 ${rememberedName}'`,
     'a browser restart remembers the disabled wallpaper and its name');
+  assert.equal(await evaluate(`(${wallpaperSelector('idle-pause')}).value`), wallpaperMediaDir ? '1' : '3',
+    'the idle pause preference survives a browser restart');
   assert.equal(await evaluate(`Boolean(document.querySelector('${wallpaper}'))`), false,
     'restarting while disabled does not mount the wallpaper or create a video player');
   assert.equal(await evaluate(`(${wallpaperSelector('clear-btn')}).textContent`), '移除已保存壁纸');
@@ -3511,6 +3559,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate(`(${dialog}).querySelector('[data-ag-cs-cfg-action="reset"]').click()`);
   await waitFor(`${fullWindow} && (${wallpaperDefaults}).then(values => values.join(',') === '0.48,3,0.15,0.35,true,true')`,
     'reset restores the wallpaper sliders and both default switches');
+  assert.equal(await evaluate(`(${wallpaperSelector('idle-pause')}).value`), '3');
   await closeSettings();
   await evaluate('localStorage.setItem("prism-for-codex.settings", "bad-json"); localStorage.setItem("prism-for-codex.palette", "alabaster")');
   await send('Page.reload');

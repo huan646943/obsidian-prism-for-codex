@@ -647,7 +647,7 @@
       }
       button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail));
     }
-    const sidebarRunning = root.__codexPrismCreateSidebarRunning();
+    const sidebarRunning = root.__codexPrismCreateSidebarRunning(wallpaper.setBackgroundTask);
     function sync() {
       const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
       sidebarRunning.sync(sidebar);
