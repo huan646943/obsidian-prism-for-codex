@@ -2267,6 +2267,40 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   assert.notDeepEqual(homePixels[0], homePixels[1], 'native home removes the painted bottom glow');
   assert.notDeepEqual(homePixels[1], homePixels[2], 'classic home brings back the saved bottom glow');
+  await t.test('an opaque native workspace exposes home optics with wallpaper off', async () => {
+    const point = await evaluate(`(() => {
+      const surface = document.querySelector('[data-prism-codex-surface="home"]');
+      const backing = document.createElement('div');
+      backing.id = 'fixture-home-workspace-backing';
+      backing.style.cssText = 'position:absolute;inset:0;isolation:isolate;background-color:var(--prism-content)';
+      for (const child of [...surface.children]) {
+        if (!child.matches('.ag-cs-ripple-host')) backing.append(child);
+      }
+      surface.append(backing);
+      window.__codexPrism.refresh();
+      const bounds = surface.getBoundingClientRect();
+      return [Math.floor(bounds.right - 40), Math.floor(bounds.bottom - 12)];
+    })()`);
+    try {
+      await closeSettings();
+      await delay(200);
+      const backing = '#fixture-home-workspace-backing';
+      assert.equal(await cssValue(backing, 'background-color'), 'rgba(0, 0, 0, 0)',
+        'Studio or classic home reveals the optics through the native workspace');
+      const glowPixel = await pixels(...point, 1, 1);
+      await openSettings();
+      assert.equal(await pick('homeLayout', 'off'), true);
+      await closeSettings();
+      await delay(200);
+      assert.notEqual(await cssValue(backing, 'background-color'), 'rgba(0, 0, 0, 0)',
+        'native home retains the original workspace fill');
+      assert.notDeepEqual(await pixels(...point, 1, 1), glowPixel,
+        'the embedded optics change pixels through the native backing');
+    } finally {
+      await evaluate('fixture.scene("home"); window.__codexPrism.refresh()');
+      if (await evaluate(`!(${dialog}).open`)) await openSettings();
+    }
+  });
   assert.equal(await pick('homeLayout', 'studio'), true);
   const motionDurations = {};
   for (const [mode, duration] of [['off', null], ['subtle', 120], ['standard', 160], ['ultra', 160]]) {

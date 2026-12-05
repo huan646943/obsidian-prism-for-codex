@@ -185,7 +185,10 @@ html[data-prism-codex] [data-prism-codex-composer]:not([data-composer-drag-activ
 }
 :where([data-prism-codex-surface="conversation"]) { position: relative; }
 [data-prism-codex-surface="conversation"] { background: var(--prism-content); }
-[data-prism-codex-aura-view] { z-index: 1; background: transparent !important; }
+[data-prism-codex-surface="conversation"] > [data-prism-codex-aura-view] { z-index: 1; background: transparent !important; }
+html:not([data-prism-codex-home-layout="off"]) [data-prism-codex-surface="home"] > [data-prism-codex-aura-view] {
+  background-color: transparent !important;
+}
 [data-prism-codex-surface] > .ag-cs-conv-aura-host {
   position: absolute; inset: auto 0 0; height: 32%; z-index: 0; overflow: hidden; pointer-events: none;
 }

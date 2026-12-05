@@ -4,7 +4,7 @@
 
 **The visuals and usage dashboard of Obsidian Prism, adapted for Codex on macOS.**
 
-macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.11
+macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.12
 
 [简体中文](./README.md) · [Version tags](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [Build and diagnostics](docs/codex-macos.md) · [Settings compatibility](docs/codex-settings-parity.md)
 

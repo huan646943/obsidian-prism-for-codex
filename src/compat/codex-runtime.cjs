@@ -185,7 +185,8 @@
     const toolbar = inlineModel ? modelParent : modelGroup && (modelGroup === model ? row : modelGroup);
     const greeting = view === 'home' ? surface.querySelector('[class*="Greeting-"] [data-feature="game-source"]') : null;
     const hero = greeting?.closest('[class*="Greeting-"]');
-    const auraView = surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host, #ag-prism-wallpaper-root)');
+    const auraView = view === 'home' ? childContaining(surface, composer) :
+      surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host, #ag-prism-wallpaper-root)');
     return { composer, shell, surface, greeting, hero, auraView, trailing, toolbar, model, id: threadId, view };
   }
   function childContaining(parent, node) {
@@ -596,11 +597,11 @@
       }
       if (homeRecords && !homeStudio.hasConnectedPanel()) homeRecords = '';
       if (state?.view === 'conversation' && aura.getInstance()?.host.isConnected === false) aura.sync();
-      if (state?.auraView !== next?.auraView && state?.view === 'conversation') {
+      if (state && state.auraView !== next.auraView) {
         state.auraView?.removeAttribute('data-prism-codex-aura-view');
         state.auraView = next.auraView;
         setAttr(state.auraView, 'data-prism-codex-aura-view', '');
-        aura.sync();
+        if (state.view === 'conversation') aura.sync();
       }
       if (state?.view === 'home' && ripple.getMount()?.host.isConnected === false) ripple.sync();
       if (state) syncPermissionWarning();
@@ -615,7 +616,7 @@
     settings.syncWallpaperSurface(state?.surface);
     if (!state?.trailing) syncRunning();
     if (state) {
-      if (state.view === 'conversation') setAttr(state.auraView, 'data-prism-codex-aura-view', '');
+      setAttr(state.auraView, 'data-prism-codex-aura-view', '');
       setAttr(state.greeting, 'data-prism-codex-greeting', '');
       setAttr(state.greeting?.parentElement, 'data-prism-codex-intro', '');
       setAttr(state.hero, 'data-prism-codex-hero', '');
