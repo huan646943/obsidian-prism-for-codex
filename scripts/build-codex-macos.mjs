@@ -14,7 +14,7 @@ const executable = 'PrismForCodex';
 const swiftSources = [
   'installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift',
   'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift',
-  'installer/macos/Codex/CodexLaunchRecovery.swift',
+  'installer/macos/Codex/CodexLaunchRecovery.swift', 'installer/macos/Codex/CodexMaintenance.swift',
 ];
 const assets = [
   'vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'vendor/pulse-dashboard/inline-fallback.js',
@@ -29,7 +29,8 @@ const assets = [
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
 ];
 const iconSource = 'assets/logo.svg';
-const sourceFiles = [...assets, ...swiftSources, iconSource, 'scripts/build-codex-macos.mjs', 'scripts/sign-codex-update.mjs', 'docs/codex-macos.md', 'package.json'];
+const watcherSource = 'installer/macos/Codex/WatcherEntry.c';
+const sourceFiles = [...assets, ...swiftSources, watcherSource, iconSource, 'scripts/build-codex-macos.mjs', 'scripts/sign-codex-update.mjs', 'docs/codex-macos.md', 'package.json'];
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'installer/macos/Codex/codex-package.json'), 'utf8'));
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 
@@ -102,6 +103,10 @@ try {
   }
   const binary = path.join(macOS, executable);
   run('xcrun', ['lipo', '-create', ...architectures.map(arch => path.join(temporary, executable + '-' + arch)), '-output', binary]);
+  const watcher = path.join(resources, 'PrismForCodexWatcher');
+  run('xcrun', ['clang', '-isysroot', sdk, '-mmacosx-version-min=13.0', '-Os',
+    ...architectures.flatMap(arch => ['-arch', arch]), path.join(root, watcherSource), '-o', watcher]);
+  run('codesign', ['--force', '--sign', '-', watcher]);
 
   const shortVersion = version.split('-')[0];
   fs.writeFileSync(path.join(contents, 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
@@ -115,6 +120,7 @@ try {
 <key>CFBundleShortVersionString</key><string>${shortVersion}</string>
 <key>CFBundleVersion</key><string>${shortVersion}</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 `);

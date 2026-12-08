@@ -91,6 +91,24 @@ enum LauncherDeployment {
             ?? writable.first ?? directories[1]
     }
 
+    static func installedLauncher(in directories: [URL]) -> Bundle? {
+        for directory in directories {
+            let launcher = directory.appendingPathComponent(appName, isDirectory: true)
+            if (try? launcher.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+               let bundle = Bundle(url: launcher), bundle.bundleIdentifier == bundleID,
+               bundle.executableURL != nil { return bundle }
+        }
+        return nil
+    }
+
+    static func version(of launcher: URL) -> CodexUpdateVersion? {
+        let info = launcher.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: info),
+              let properties = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let version = (properties as? [String: Any])?["CFBundleShortVersionString"] as? String else { return nil }
+        return CodexUpdateVersion(version)
+    }
+
     static func removeLaunchers(in directories: [URL]) throws {
         for directory in directories {
             let launcher = directory.appendingPathComponent(appName, isDirectory: true)
@@ -130,12 +148,12 @@ enum LauncherDeployment {
         alert.informativeText = chinese
             ? "将移除 Prism 启动器、后台服务和更新缓存。Codex 的会话和设置会保留。若要一并清除 Prism 的设置和壁纸缓存，请保持通过 Prism 打开的 Codex 窗口运行。"
             : "This removes the Prism launcher, background service, and update cache. Your Codex chats and settings are kept. To also clear Prism settings and imported wallpaper, leave the Codex window launched through Prism open."
-        alert.addButton(withTitle: chinese ? "取消" : "Cancel")
-        alert.addButton(withTitle: chinese ? "卸载并清除 Prism 设置" : "Uninstall and clear Prism settings")
         alert.addButton(withTitle: chinese ? "卸载并保留 Prism 设置" : "Uninstall and keep Prism settings")
+        alert.addButton(withTitle: chinese ? "卸载并清除 Prism 设置" : "Uninstall and clear Prism settings")
+        alert.addButton(withTitle: chinese ? "取消" : "Cancel").keyEquivalent = "\u{1b}"
         switch alert.runModal() {
+        case .alertFirstButtonReturn: return false
         case .alertSecondButtonReturn: return true
-        case .alertThirdButtonReturn: return false
         default: return nil
         }
     }
