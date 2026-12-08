@@ -87,20 +87,22 @@
     tr: 'Yerel görseller ve sessiz döngüde MP4/WebM video. Güç tasarrufu modu, Codex yanıt verirken videoyu duraklatır.',
   };
   const uiStyles = `
-    [data-prism-codex-surface] > #ag-prism-wallpaper-root {
-      position: absolute; background: var(--prism-wallpaper-base, var(--prism-content));
-    }
-    :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) {
-      --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%);
-    }
-    html[data-prism-codex][data-ag-cs-theme="light"] {
-      --prism-wallpaper-base: color-mix(in srgb, var(--prism-content) 65%, #85909e);
-    }
+    [data-prism-codex-surface] > #ag-prism-wallpaper-root { position: absolute; background: var(--prism-wallpaper-base, var(--prism-content)); }
+    :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) { --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%); }
+    html[data-prism-codex][data-ag-cs-theme="light"] { --prism-wallpaper-base: color-mix(in srgb, var(--prism-content) 65%, #85909e); }
     html[data-prism-codex][data-ag-cs-theme="light"] :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) {
       --prism-wallpaper-chat-setting: var(--ag-prism-wp-conv-scrim, 66%);
-      /* Keep the full slider range while using less white at intermediate settings. */
       --prism-wallpaper-chat-scrim: calc(var(--prism-wallpaper-chat-setting) *
-        (.35 + .65 * (var(--prism-wallpaper-chat-setting) / 100%)));
+        (.64 + .36 * (var(--prism-wallpaper-chat-setting) / 100%)));
+    }
+    html[data-prism-codex][data-ag-cs-theme="light"]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) {
+      & [data-prism-wallpaper-frame] > :is(#ag-prism-wallpaper-root, [data-prism-codex-wallpaper-swap])::after {
+        content: ""; position: absolute; inset: 0 auto 0 0; width: var(--prism-wallpaper-tint-width, 0px);
+        background-color: color-mix(in srgb, var(--prism-side) 56%, transparent);
+      }
+      & :is([data-prism-wallpaper-frame] [data-sidebar-navigation-root], [data-prism-codex-surface="conversation"] [data-app-action-timeline-scroll]) .text-codex-description {
+        color: var(--prism-secondary);
+      }
     }
     [data-prism-codex-surface="conversation"]:not([data-prism-wallpaper-frame]) >
       :is(#ag-prism-wallpaper-root, [data-prism-codex-wallpaper-swap])::after {
@@ -112,15 +114,12 @@
       --prism-wallpaper-edge-tint: calc(var(--ag-prism-wp-blur) / 48px);
       --prism-wallpaper-sidebar-width: 0px;
     }
-    html[data-prism-codex-wallpaper-swap] #ag-prism-wallpaper-root { transition: none; }
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
       --prism-wallpaper-sidebar-width: var(--prism-wallpaper-measured-sidebar, var(--app-shell-left-panel-width, 0px));
       --prism-wallpaper-sidebar-filter: blur(min(30px, calc(2.5 * var(--ag-prism-wp-blur))));
       --prism-wallpaper-sidebar-tint: min(.65, calc(var(--ag-prism-wp-blur) / 28px));
     }
-    #ag-prism-wallpaper-root .ag-prism-wp-media {
-      inset: 0; width: 100%; height: 100%; filter: none;
-    }
+    #ag-prism-wallpaper-root .ag-prism-wp-media { inset: 0; width: 100%; height: 100%; filter: none; }
     html[data-prism-codex][data-ag-cs-theme="light"] #ag-prism-wallpaper-root .ag-prism-wp-dim {
       background: rgb(82 91 104 / calc(var(--ag-prism-wp-dim, .45) * .55));
     }
@@ -153,12 +152,8 @@
       mask-image: linear-gradient(to right, #000 min(var(--prism-wallpaper-sidebar-width), 95%), transparent);
       backdrop-filter: var(--prism-wallpaper-sidebar-filter, var(--prism-wallpaper-edge-filter));
     }
-    .prism-wallpaper-edge[data-edge="right"] {
-      right: 0; mask-image: linear-gradient(to left, #000, transparent);
-    }
-    html[data-prism-codex][data-prism-wallpaper-accent] {
-      --prism-accent: hsl(var(--prism-wallpaper-hue) 65% 72%);
-    }
+    .prism-wallpaper-edge[data-edge="right"] { right: 0; mask-image: linear-gradient(to left, #000, transparent); }
+    html[data-prism-codex][data-prism-wallpaper-accent] { --prism-accent: hsl(var(--prism-wallpaper-hue) 65% 72%); }
     html[data-prism-codex][data-ag-cs-theme="light"][data-prism-wallpaper-accent] {
       --prism-accent: hsl(var(--prism-wallpaper-hue) 68% 33%);
     }
@@ -167,9 +162,7 @@
       --settings-selected-ink: var(--foreground);
     }
     :where([data-prism-wallpaper-frame]) { position: relative; }
-    [data-prism-wallpaper-frame] {
-      isolation: isolate;
-    }
+    [data-prism-wallpaper-frame] { isolation: isolate; }
     html[data-prism-codex]:not([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] {
       background: var(--prism-ambient-left) bottom / 100% 32% no-repeat,
         var(--prism-ambient-right) bottom / 100% 32% no-repeat, var(--prism-content) !important;
@@ -178,9 +171,7 @@
     [data-prism-wallpaper-frame] > #ag-prism-wallpaper-root {
       position: absolute; border-radius: inherit; background: var(--prism-wallpaper-base, var(--prism-content));
     }
-    html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing] {
-      background: transparent !important;
-    }
+    html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing] { background: transparent !important; }
     html[data-prism-codex] [data-prism-wallpaper-frame] [data-prism-workspace-new-tab-backing]
       [data-app-shell-tab-panel-controller="right"][data-tab-id^="workspace-new-tab:"] [data-new-tab-scroll-root] {
       background: var(--prism-workspace-new-tab-fill, transparent) !important;
@@ -228,9 +219,7 @@
       background: transparent !important;
     }
     html[data-prism-codex] [data-prism-wallpaper-frame]
-      :is(.app-shell-left-panel, [data-slate-sidebar-content], [data-sidebar-navigation-root]) {
-      background: transparent !important;
-    }
+      :is(.app-shell-left-panel, [data-slate-sidebar-content], [data-sidebar-navigation-root]) { background: transparent !important; }
     html[data-prism-codex] [data-prism-wallpaper-frame] [data-app-shell-page-sidebar] {
       --prism-wallpaper-sidebar: color-mix(in srgb, var(--prism-side) 91%, var(--prism-accent));
       background: linear-gradient(to right,
@@ -439,12 +428,18 @@
     let surface;
     let frame;
     let workspaceBacking;
-    let sidebar;
+    let sidebar, tintSurface;
     const sidebarWidth = '--prism-wallpaper-measured-sidebar';
-    const sidebarSize = new ResizeObserver(([entry]) => {
-      if (entry.target !== sidebar || !frame) return;
-      const width = entry.borderBoxSize[0]?.inlineSize ?? entry.target.offsetWidth;
-      frame.style.setProperty(sidebarWidth, `${width}px`);
+    const tintWidth = '--prism-wallpaper-tint-width';
+    const sidebarSize = new ResizeObserver(entries => {
+      if (!frame) return;
+      const entry = entries.find(item => item.target === sidebar);
+      if (entry) frame.style.setProperty(sidebarWidth, `${entry.borderBoxSize[0]?.inlineSize ?? sidebar.offsetWidth}px`);
+      const nav = frame.querySelector('[data-sidebar-navigation-root], [data-app-shell-left-panel-appearance]');
+      const bounds = frame.getBoundingClientRect();
+      const seam = Math.min(tintSurface?.getBoundingClientRect().left, nav?.getBoundingClientRect().right) - bounds.left;
+      const tint = nav?.checkVisibility() && seam > 0 && seam < bounds.width ? seam : 0;
+      frame.style.setProperty(tintWidth, `${tint}px`);
     });
     const workspaceSelection = new MutationObserver(records => {
       if (records.some(({ target }) => target.closest(
@@ -541,7 +536,6 @@
       workspaceBacking = next;
       workspaceBacking?.setAttribute('data-prism-workspace-new-tab-backing', '');
     }
-
     function syncFrame() {
       const next = !destroyed && config.fullWindow ? surface?.closest('[data-app-shell-frame]') ||
         document.querySelector('[data-app-shell-frame]') || document.body : null;
@@ -553,17 +547,22 @@
         });
         frame?.removeAttribute('data-prism-wallpaper-frame');
         frame?.style.removeProperty(sidebarWidth);
+        frame?.style.removeProperty(tintWidth);
         frame = next;
         frame?.setAttribute('data-prism-wallpaper-frame', '');
         document.documentElement.toggleAttribute('data-prism-window-scope', Boolean(frame));
       }
       syncWorkspace();
       const nextSidebar = frame?.querySelector('[data-app-shell-page-sidebar]');
-      if (!frameChanged && nextSidebar === sidebar) return;
+      if (!frameChanged && nextSidebar === sidebar && surface === tintSurface) return;
       sidebarSize.disconnect();
       sidebar = nextSidebar;
+      tintSurface = surface;
       frame?.style.removeProperty(sidebarWidth);
-      if (sidebar) sidebarSize.observe(sidebar, { box: 'border-box' });
+      frame?.style.removeProperty(tintWidth);
+      for (const node of new Set([frame, sidebar, frame && tintSurface])) {
+        if (node) sidebarSize.observe(node, { box: 'border-box' });
+      }
     }
 
     function syncAccents() {

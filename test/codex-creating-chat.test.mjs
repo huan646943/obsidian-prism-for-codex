@@ -3388,7 +3388,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       `the light conversation preserves the red wallpaper's color separation (${lightPixel})`);
     const scrimSelector = `document.querySelector('${wallpaper}')`;
     const scrim = () => evaluate(`getComputedStyle(${scrimSelector}, '::after').backgroundColor`);
-    assert.match(await scrim(), /\/ 0\.20\d*\)/, 'the conversation retains a lighter reading scrim in light mode');
+    assert.match(await scrim(), /\/ 0\.268\d*\)/, 'light conversation lifts the background at the default slider value');
     assert.equal(await evaluate(`(() => {
       const response = document.createElement('div');
       response.setAttribute('data-turn-response', '');
@@ -3400,11 +3400,41 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       response.remove();
       return shadow;
     })()`), 'none', 'conversation text stays unshadowed over a light wallpaper');
+    await evaluate(`(() => {
+      const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
+      const nav = document.createElement('nav');
+      nav.setAttribute('data-sidebar-navigation-root', '');
+      nav.style.width = '240px';
+      const heading = document.createElement('span');
+      heading.className = 'text-codex-description';
+      heading.textContent = 'Recent';
+      nav.append(heading);
+      sidebar.append(nav);
+      Object.assign(document.querySelector('main').style, { left: '180px', width: 'calc(100% - 180px)' });
+    })()`);
     await openWallpaper();
     await toggleFullWindow();
     await waitFor(fullWallpaper, 'light wallpaper moves to the full-window frame');
-    assert.match(await cssValue('[data-prism-codex-surface="conversation"]', 'background-image'), /\/ 0\.20\d*\)/,
-      'full-window light wallpaper uses the same lighter scrim');
+    assert.match(await cssValue('[data-prism-codex-surface="conversation"]', 'background-image'), /\/ 0\.268\d*\)/,
+      'full-window light wallpaper keeps the same reading scrim');
+    const sidebarTint = `getComputedStyle(document.querySelector('${wallpaper}'), '::after')`;
+    const readingEdge = `document.querySelector('[data-prism-codex-surface="conversation"]').getBoundingClientRect().left -
+      document.querySelector('[data-prism-wallpaper-frame]').getBoundingClientRect().left`;
+    await waitFor(`parseFloat(${sidebarTint}.width) === (${readingEdge}) && (${readingEdge}) > 0`,
+      'the wallpaper tint ends at the measured edge of the reading area');
+    const lightSidebar = await evaluate(`(() => {
+      const tint = ${sidebarTint};
+      const ink = getComputedStyle(document.querySelector('[data-sidebar-navigation-root] .text-codex-description')).color;
+      return [tint.backgroundColor.includes('/ 0.56'), tint.backgroundImage, tint.top, tint.bottom, tint.backdropFilter, ink];
+    })()`);
+    const sidebarInk = await themeAttr('data-prism-codex') === 'alabaster' ? 'rgb(63, 56, 48)' : 'rgb(51, 65, 85)';
+    assert.deepEqual(lightSidebar, [true, 'none', '0px', '0px', 'none', sidebarInk],
+      'the tint reaches the sidebar edge without a gradient or additional blur');
+    await evaluate('Object.assign(document.querySelector("main").style, { left: "218px", width: "calc(100% - 218px)" })');
+    await waitFor(`parseFloat(${sidebarTint}.width) === 218`, 'the tint follows a resized sidebar');
+    await evaluate('document.querySelector("[data-sidebar-navigation-root]").remove(); document.querySelector("main").style.width = "calc(100% - 220px)"');
+    await waitFor(`parseFloat(${sidebarTint}.width) === 0`, 'unknown or undocked layouts do not tint the reading area');
+    await evaluate('document.querySelector("main").style.removeProperty("left"); document.querySelector("main").style.removeProperty("width")');
     await toggleFullWindow();
     await waitFor(wallpaperReady('conversation'), 'light wallpaper returns to the conversation');
     for (const [setting, expected] of [[0, /\/ 0\)/], [1, / 1\)$|^color\(srgb [^/]+\)$/]]) {
