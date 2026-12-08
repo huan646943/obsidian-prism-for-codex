@@ -15,11 +15,11 @@
     appearance: [
       [0, ['palette', 'fullWindow', 'lightPreset', 'darkAuraStyle', 'accentTone']],
       [1, ['homeLayout', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold', 'logoInk', 'telemetryModule', 'language']],
-      [2, ['winterScene', 'homeRipple', 'convRipple', 'homeGlow', 'ambientIntensity', 'darkAura']],
+      [2, ['homeRipple', 'convRipple', 'homeGlow', 'ambientIntensity', 'darkAura']],
       [3, ['chatFont', 'codeFont', 'codeLigatures']],
     ],
     interaction: [
-      [4, ['composerRestyle', 'smoothCaret', 'typingEffects', 'placeholderStyle', 'scrollBottomMotion']],
+      [4, ['composerRestyle', 'smoothCaret', 'typingEffects', 'weatherScene', 'placeholderStyle', 'scrollBottomMotion']],
       [5, ['mascot', 'effortSliderModule']],
     ],
     modules: [[6, ['performanceMode', 'motionLevel', 'targetFps']]],
