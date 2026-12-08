@@ -169,7 +169,7 @@
     'codeFont', 'codeFontCustom', 'chatFont', 'chatFontCustom', 'codeLigatures',
   ]);
   const includeSetting = name => supported.has(name);
-  const visibleSetting = name => name === 'fullWindow' || name === 'winterScene' || (includeSetting(name) && name !== 'telemetryQuotaMode');
+  const visibleSetting = name => name === 'fullWindow' || name === 'weatherScene' || name === 'weatherScope' || (includeSetting(name) && name !== 'telemetryQuotaMode');
   // @host-compat Codex navigation rail, separate from the project and chat list.
   const navigationRail = '[data-app-navigation-rail]';
   const settingsTrigger = '[data-prism-codex-settings-trigger]';
@@ -573,8 +573,8 @@
         runGuardedMut: fn => fn(),
       });
       pruneHostSettings();
-      wallpaper.mountOptions(mountPoint, lang);
       typingEffects.mountSetting(mountPoint, lang, get('typingEffects'), value => applyBatch({ typingEffects: value }));
+      wallpaper.mountOptions(mountPoint, lang);
       root.__codexPrismArrangeSettings(mountPoint, lang);
       if (before && !focused.isConnected) {
         [...mountPoint.querySelectorAll('[data-ag-cs-key="language"]')]

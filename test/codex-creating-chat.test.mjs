@@ -781,11 +781,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const previousPalette = html.dataset.prismCodex;
     const row = document.querySelector('[data-app-action-sidebar-thread-selected="true"]');
     const bar = () => getComputedStyle(row, '::after').backgroundImage;
+    const wash = () => getComputedStyle(row).backgroundImage;
     const result = [];
     try {
       for (const palette of ['crystal', 'alabaster', 'obsidian', 'warm']) {
         html.dataset.prismCodex = palette;
         const idle = bar();
+        const idleWash = wash();
         fixture.sidebarRunning('two', true);
         await Promise.resolve();
         const spinner = row.querySelector('[data-loading-indicator]');
@@ -793,9 +795,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         const dot = getComputedStyle(spinner.querySelector('svg')).backgroundColor;
         const ring = getComputedStyle(spinner, '::before').backgroundImage;
         const running = bar();
+        const runningWash = wash();
         fixture.sidebarRunning('two', false);
         await Promise.resolve();
-        result.push({ core, dot, ring, idle, running, cleared: bar() === idle });
+        result.push({ core, dot, ring, idle, running, idleWash, runningWash, cleared: bar() === idle && wash() === idleWash });
       }
       return result;
     } finally {
@@ -812,10 +815,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const sample = sidebarPalettes[index];
     assert.deepEqual([sample.core, sample.dot, sample.cleared], [core, dot, true]);
     assert.ok(sample.ring.includes(ring));
-    if (index < 2) {
-      assert.notEqual(sample.running, sample.idle);
-      assert.ok(sample.running.includes('rgb(217, 119, 6)'));
-    } else assert.equal(sample.running, sample.idle);
+    assert.notEqual(sample.running, sample.idle);
+    assert.notEqual(sample.runningWash, sample.idleWash);
+    const runningTip = ['rgb(217, 119, 6)', 'rgb(217, 119, 6)', 'rgb(251, 188, 4)', 'rgb(246, 189, 96)'][index];
+    assert.ok(sample.running.includes(runningTip));
   }
 
   const effortAnimation = `(() => {
@@ -1615,7 +1618,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   'unavailable host options are removed from the settings dialog');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-group="modules"] [data-ag-cs-row]')]
     .map(row => row.dataset.agCsRow)`), ['performanceMode', 'motionLevel', 'targetFps']);
-  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="winterScene"]').parentElement.dataset.prismSettingsSection`), '2');
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="weatherScene"]').parentElement.dataset.prismSettingsSection`), '4');
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-cfg-footer]').closest('[data-ag-cs-group]').dataset.agCsGroup`), 'about');
   await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').getAttribute('aria-selected')`), 'true');
@@ -1767,7 +1770,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await key('ArrowRight', 39);
   assert.equal(await evaluate(`document.activeElement.dataset.agCsSubtab`), 'modules');
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="performanceMode"]').checkVisibility()`), true);
-  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="winterScene"]').checkVisibility()`), false);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="weatherScene"]').checkVisibility()`), false);
   await key('Home', 36);
   assert.equal(await evaluate('document.activeElement.dataset.agCsSubtab'), 'all');
   await key('End', 35);
@@ -2992,45 +2995,197 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-prism-wallpaper-heading]')].map(heading => heading.textContent)`),
       ['选择壁纸', '画面', '播放']);
     assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '未启用壁纸（零资源占用）。');
-    const winter = wallpaperOption('winterScene');
-    const winterToggle = `(${winter}).closest('[data-ui-kind="switch"]')`;
-    const clickWinter = async () => {
-      await evaluate(`${winterToggle}.scrollIntoView({ block: 'center' })`);
-      await click(winterToggle);
-    };
-    const snow = "document.querySelector('[data-prism-winter]')";
-    assert.equal(await evaluate(`(${winter}).checked || Boolean(${snow})`), false, 'winter is off by default');
-    assert.equal(await evaluate(`(${winter}).closest('[data-ag-cs-group="appearance"]') != null && !(${winter}).checkVisibility()`),
-      true, 'the winter switch belongs to Appearance and is hidden on the Wallpaper tab');
-    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
-    await clickWinter();
-    await waitFor(`Boolean(${snow})`, 'winter works without selecting media');
+    const weather = "document.querySelector('[data-ag-cs-row=weatherScene]')";
+    const scopeRow = "document.querySelector('[data-ag-cs-row=weatherScope]')";
+    const weatherChoice = scene => `Array.from(${weather}.querySelectorAll(":scope > .py-2 button")).find(button => JSON.parse(button.dataset.agCsVal) === ${JSON.stringify(scene)})`;
+    const selectedWeather = `JSON.parse(${weather}.querySelector(':scope > .py-2 [aria-pressed=true]').dataset.agCsVal)`;
+    const selectWeather = scene => evaluate(`${weatherChoice(scene)}.click()`);
+    const layer = "document.querySelector('[data-prism-winter]')";
+    const snow = "document.querySelector('[data-prism-winter=snow]')";
+    const interaction = "document.querySelector('[data-ag-cs-subtab=interaction]').click()";
+    assert.equal(await evaluate(selectedWeather), 'off', 'weather is off by default');
+    assert.equal(await evaluate(`${weather}.closest('[data-ag-cs-group=interaction]') != null && !${weather}.checkVisibility()`),
+      true, 'the weather selector belongs to Interaction and is hidden on the Wallpaper tab');
+    await evaluate(interaction);
+    assert.equal(await evaluate(`${scopeRow}.parentElement === ${weather}`), true, 'the scope control belongs to Atmosphere');
+    assert.equal(await evaluate(`${scopeRow}.checkVisibility()`), false, 'scope is hidden when weather is off');
+    assert.equal(await evaluate(`JSON.parse(${scopeRow}.querySelector('[aria-pressed=true]').dataset.agCsVal)`), 'composer');
+    assert.equal(await evaluate(`${scopeRow}.querySelector('[role=group]').getAttribute('aria-label')`), '氛围场景 · 显示范围');
+    assert.deepEqual(await evaluate(`Array.from(${weather}.querySelectorAll(":scope > .py-2 .ag-cs-seg-btn"), button => button.textContent)`),
+      ['关闭', '飘雪', '细雨', '萤火']);
+    await evaluate(`new Promise((resolve, reject) => {
+      const request = indexedDB.open('prism-for-codex.wallpaper', 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('wallpaper', 'readwrite');
+        const store = tx.objectStore('wallpaper');
+        const saved = store.get('current');
+        saved.onsuccess = () => {
+          const legacy = { ...saved.result, winterScene: true };
+          delete legacy.weatherScene;
+          store.put(legacy, 'current');
+        };
+        tx.oncomplete = () => {
+          db.close();
+          const channel = new BroadcastChannel('prism-for-codex.wallpaper');
+          channel.postMessage('changed');
+          channel.close();
+          resolve();
+        };
+      };
+    })`);
+    await waitFor(`${selectedWeather} === 'snow' && Boolean(${snow})`, 'legacy winter switch migrates to snow');
     await openWallpaper();
-    assert.equal(await evaluate(`(${winter}).checked && Boolean(${snow})`), true, 'changing settings tabs preserves the enabled scene');
-    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
+    assert.equal(await evaluate(`${selectedWeather} === 'snow' && Boolean(${snow})`), true, 'changing settings tabs preserves the scene');
+    await evaluate(interaction);
     await waitFor(`!${snow}.hidden`, 'winter positions outside the clipped composer');
     const winterLayer = await evaluate(`(() => {
       const layer = ${snow};
       const host = document.querySelector('main [data-composer-body]');
       const edge = layer.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
-      const canvas = layer.querySelector('canvas');
-      const ctx = canvas.getContext('2d');
-      const band = ctx.getImageData(0, canvas.height - 4, canvas.width, 4).data;
       return { edge, outsideClip: layer.parentElement === host.closest('[data-codex-composer-root]'),
-        painted: band.some((value, i) => i % 4 === 3 && value > 128),
-        cornersClear: [0, canvas.width - 1].every(x =>
-          !ctx.getImageData(x, 0, 1, canvas.height).data.some((value, i) => i % 4 === 3 && value)),
+        accumulation: Boolean(layer.querySelector('canvas')), dust: Boolean(layer.querySelector('[data-snow-dust]')),
         pointerEvents: getComputedStyle(layer).pointerEvents, decorative: layer.getAttribute('aria-hidden') };
     })()`);
-    assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, painted: true, cornersClear: true, pointerEvents: 'none', decorative: 'true' });
+    assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, accumulation: false, dust: true, pointerEvents: 'none', decorative: 'true' });
     await evaluate('window.dispatchEvent(new Event("blur"))');
     assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').animationName`), 'none', 'falling snow pauses on blur');
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'reduced motion leaves only the snow edge');
+    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'falling snow respects reduced motion');
     await send('Emulation.setEmulatedMedia', { features: [] });
-    await clickWinter();
-    await waitFor(`!${snow}`, 'disabling winter removes its decorative layer');
+    await closeSettings();
+    await evaluate(`(() => {
+      const shift = document.createElement('style');
+      shift.id = 'fixture-winter-shift';
+      shift.textContent = '[data-thread-composer-backdrop] { translate: -28px 15px; }';
+      document.head.append(shift);
+    })()`);
+    await click(`document.querySelector('[data-fixture-home-action="send"]')`);
+    const snowAtComposer = `(() => {
+      const layer = ${snow};
+      const body = document.querySelector('main [data-composer-body]');
+      if (!layer || layer.hidden || !body) return false;
+      const r = layer.getBoundingClientRect();
+      const box = body.getBoundingClientRect();
+      return Math.abs(r.left - box.left) < 1 && Math.abs(r.bottom - box.top - 1) < 1;
+    })()`;
+    await waitFor(`document.querySelector('[data-response-starting]') && ${snowAtComposer}`, 'snow stays at the responding composer in a translated container');
+    await waitFor(`!document.querySelector('[data-response-starting]') && ${snowAtComposer}`, 'snow stays at the completed conversation composer');
+    await evaluate(`document.querySelector('#fixture-winter-shift').remove(); fixture.scene('home')`);
+    await openSettings();
+    await evaluate(interaction);
+    for (const [scene, animations] of [
+      ['rain', ['prism-weather-rain', 'prism-weather-splash']],
+      ['fireflies', ['prism-weather-fireflies']],
+    ]) {
+      await selectWeather(scene);
+      await waitFor(`${layer}?.dataset.prismWinter === '${scene}' && !${layer}.hidden`, scene + ' follows the composer');
+      assert.equal(await evaluate(`document.querySelectorAll('[data-prism-winter]').length`), 1);
+      assert.equal(await evaluate(`Boolean(${layer}.querySelector('[data-snow-dust], canvas'))`), false);
+      const activeAnimations = `${layer}.getAnimations({ subtree: true })`;
+      assert.deepEqual(await evaluate(`Array.from(new Set(${activeAnimations}.map(animation => animation.animationName))).sort()`), animations);
+      assert.equal(await evaluate(selectedWeather), scene);
+      await evaluate('window.dispatchEvent(new Event("blur"))');
+      assert.equal(await evaluate(`${activeAnimations}.length`), 0);
+      await evaluate('window.dispatchEvent(new Event("focus"))');
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      assert.equal(await evaluate(`${activeAnimations}.length`), 0);
+      await send('Emulation.setEmulatedMedia', { features: [] });
+    }
+    const setScope = value => evaluate(`Array.from(${scopeRow}.querySelectorAll('button'))
+      .find(button => JSON.parse(button.dataset.agCsVal) === ${JSON.stringify(value)}).click()`);
+    assert.equal(await evaluate(`JSON.parse(${scopeRow}.querySelector('[aria-pressed=true]').dataset.agCsVal)`), 'composer');
+    await evaluate(`(() => {
+      const frame = document.createElement('div');
+      frame.id = 'fixture-weather-frame';
+      frame.setAttribute('data-app-shell-frame', '');
+      Object.assign(frame.style, { position: 'absolute', inset: 0 });
+      const main = document.querySelector('main');
+      const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
+      document.body.prepend(frame);
+      frame.append(sidebar, main);
+      window.__codexPrism.refresh();
+    })()`);
+    await setScope('background');
+    const background = "document.querySelector('[data-prism-winter][data-weather-background]')";
+    await waitFor(`${background}?.parentElement.id === 'fixture-weather-frame'`, 'whole-window weather mounts on the stable window frame');
+    await toggleFullWindow();
+    await waitFor(`${background}?.parentElement.matches('main')`, 'turning off whole-window coverage keeps weather in the chat background');
+    await toggleFullWindow();
+    for (const [scene, count] of [['snow', 24], ['rain', 18], ['fireflies', 15]]) {
+      await selectWeather(scene);
+      await waitFor(`${background}?.dataset.prismWinter === '${scene}'`, scene + ' extends to the full background');
+      assert.deepEqual(await evaluate(`(() => {
+        const effect = ${background};
+        const bounds = effect.getBoundingClientRect();
+        return [effect.children.length, getComputedStyle(effect).pointerEvents, bounds.height >= innerHeight - 1,
+          effect.getAnimations({subtree:true}).length > 0, Boolean(effect.querySelector('[data-snow-dust]'))];
+      })()`), [count, 'none', true, true, false]);
+      if (scene === 'rain') {
+        const composer = "document.querySelector('main [data-composer-body]')";
+        const centredRain = `(() => {
+          const layer = ${background};
+          const bounds = layer.getBoundingClientRect();
+          const chat = document.querySelector('[data-prism-codex-surface="home"]').getBoundingClientRect();
+          const start = chat.left + chat.width / 4;
+          const end = chat.right - chat.width / 4;
+          const columns = [...layer.children].map(drop => bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100);
+          return columns.filter(x => x < start).length === 3 && columns.filter(x => x > end).length === 3;
+        })()`;
+        await waitFor(centredRain, 'twelve rain columns concentrate in the middle of the chat');
+        const impacts = `(() => {
+          const layer = ${background};
+          const bounds = layer.getBoundingClientRect();
+          const roof = ${composer}.getBoundingClientRect();
+          return [...layer.children].map(drop => {
+            const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
+            return {
+              expected: x >= roof.left + 16 && x <= roof.right - 16,
+              actual: parseFloat(drop.style.getPropertyValue('--rain-impact-y')) || 0,
+              roof: Math.round(bounds.bottom - roof.top)
+            };
+          });
+        })()`;
+        const impactsMatch = `${impacts}.every(drop => drop.expected ? drop.actual === drop.roof : drop.actual === 0)`;
+        await waitFor(impactsMatch, 'rain hits the composer roof or the window floor');
+        const targets = await evaluate(impacts);
+        const roofHits = targets.filter(drop => drop.expected).length;
+        assert.ok(roofHits > 0 && roofHits < targets.length);
+        await evaluate(`${composer}.style.width = '56%'`);
+        await waitFor(`(${impactsMatch}) && ${impacts}.filter(drop => drop.expected).length < ${roofHits}`,
+          'rain follows composer width without restarting the scene');
+        await evaluate(`${composer}.style.removeProperty('width')`);
+        await waitFor(impactsMatch, 'restoring the composer width restores the rain impact positions');
+      }
+      await evaluate('window.dispatchEvent(new Event("blur"))');
+      assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);
+      await evaluate('window.dispatchEvent(new Event("focus"))');
+    }
+    await closeSettings();
+    await evaluate(`window.fixtureWeatherLayer = ${background}`);
+    await click(`document.querySelector('[data-fixture-home-action="send"]')`);
+    await waitFor(`document.querySelector('[data-response-starting]')`, 'background weather remains while sending');
+    assert.equal(await evaluate(`${background} === window.fixtureWeatherLayer`), true);
+    await waitFor(`!document.querySelector('[data-response-starting]')`, 'fixture answer settled');
+    await evaluate(`fixture.scene('home'); window.__codexPrism.refresh()`);
+    assert.equal(await evaluate(`${background} === window.fixtureWeatherLayer`), true, 'switching page does not remount the weather layer');
+    await openSettings();
+    await evaluate(interaction);
+    await setScope('composer');
+    await waitFor(`${layer} && !${background}`, 'returning to composer coverage removes the background layer');
+    await selectWeather('off');
+    await waitFor(`!${layer}`, 'disabling weather removes its decorative layer');
+    assert.equal(await evaluate(`${scopeRow}.hidden`), true);
+    await toggleFullWindow();
+    await evaluate(`(() => {
+      const frame = document.querySelector('#fixture-weather-frame');
+      frame.replaceWith(...frame.children);
+      delete window.fixtureWeatherLayer;
+      window.__codexPrism.refresh();
+    })()`);
+    await toggleFullWindow();
     await openWallpaper();
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
@@ -3574,6 +3729,23 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           assert.equal(await pick('typingEffects', 'off'), true);
           await closeSettings();
         }
+        await openSettings();
+        await evaluate(interaction);
+        await selectWeather('rain');
+        await waitFor(`${layer}?.dataset.prismWinter === 'rain'`, 'enabling weather retains the selected scene');
+        await setScope('background');
+        await waitFor(`${background} && !${background}.hasAttribute('data-active')`, 'playing video takes priority over full background rain');
+        await closeSettings();
+        await evaluate(`(${player}).pause(); window.dispatchEvent(new Event('focus'))`);
+        await expectVideoFrames('the existing wallpaper resumes with weather configured');
+        assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);
+        await openSettings();
+        await evaluate(interaction);
+        await setScope('composer');
+        await waitFor(`${layer} && !${background}`, 'local rain may coexist with video');
+        await selectWeather('off');
+        await waitFor(`!${layer}`, 'the weather test restores the default');
+        await closeSettings();
         await evaluate("dispatchEvent(new Event('blur'))");
         await waitFor(`(${player}).paused`, 'blur pauses video');
         await evaluate("dispatchEvent(new Event('focus'))");

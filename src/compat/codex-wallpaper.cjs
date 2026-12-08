@@ -1,12 +1,10 @@
-/* SPDX-License-Identifier: GPL-3.0-only
- * Added for Prism for Codex on 2026-12-01.
- */
+// SPDX-License-Identifier: GPL-3.0-only
 (() => {
   const root = globalThis;
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, winterScene: false,
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'off', weatherScope: 'composer',
   };
   const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
   const idleLabels = {
@@ -333,9 +331,11 @@
       let result;
       request.onsuccess = () => {
         result = { ...defaults, ...clearedMedia, ...request.result };
+        result.weatherScene = root.__codexPrismWinter.scene(request.result);
         if (result.mediaType === 'image' && !Object.hasOwn(request.result, 'hue')) result.hue = undefined;
         if (change) {
           result = change(result);
+          result.weatherScene = root.__codexPrismWinter.scene(result);
           store.put(result, 'current');
         }
       };
@@ -646,7 +646,6 @@
         const { blob, name, ...saved } = await transaction(await database, change);
         if (destroyed) return { ok: false, code: 'bridge-disposed' };
         config = saved;
-        winter.setEnabled(config.winterScene === true);
         if (!validIdleMinutes(config.idlePauseMinutes)) config.idlePauseMinutes = defaults.idlePauseMinutes;
         const previousUrl = url;
         if (!config.enabled || !blob) url = '';
@@ -660,6 +659,7 @@
         syncIdleControl();
         syncIdleTimer();
         client.applyConfig(current);
+        winter.configure(current);
         root.__codexPrismWallpaperSwap?.sync(current);
         if (url !== previousUrl && previousUrl) URL.revokeObjectURL(previousUrl);
         if (change) events.postMessage('changed');
@@ -750,7 +750,7 @@
         syncIdleTimer();
       },
       setSurface(next, composer) {
-        winter.setHost(composer);
+        winter.setHost(composer, next);
         if (surface === next) { client.syncVideoPlayback(); return; }
         surface = next;
         syncFrame();
@@ -767,7 +767,7 @@
         mountOption(container.querySelector('.ag-prism-wp-path-row'), 'useWallpaperAccent', accent);
         mountIdleControl(container, lang);
         const palette = container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]');
-        mountOption(palette, 'winterScene', ...root.__codexPrismWinter.copy(lang));
+        winter.mountOption(container, lang, bridge.saveConfig);
         mountOption(palette, 'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
         syncOptions();
       },
