@@ -330,7 +330,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
     'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs', 'src/compat/codex-context-card.cjs',
-    'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-wallpaper.cjs',
+    'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-winter.cjs', 'src/compat/codex-wallpaper.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
   const recordMascotActions = `
@@ -2969,6 +2969,36 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       .querySelector('.ag-cs-settings-subhead, [data-testid="prism-beta-notice"]') === null`), true,
       'the wallpaper section has no Beta heading or experimental notice');
     assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '未启用壁纸（零资源占用）。');
+    const winter = wallpaperOption('winterScene');
+    const winterToggle = `(${winter}).closest('[data-ui-kind="switch"]')`;
+    const snow = "document.querySelector('[data-prism-winter]')";
+    assert.equal(await evaluate(`(${winter}).checked || Boolean(${snow})`), false, 'winter is off by default');
+    assert.equal(await evaluate(`(${winter}).closest('[data-ag-cs-group="beta"]') != null`), true);
+    await click(winterToggle);
+    await waitFor(`Boolean(${snow})`, 'winter works without selecting media');
+    await waitFor(`!${snow}.hidden`, 'winter positions outside the clipped composer');
+    const winterLayer = await evaluate(`(() => {
+      const layer = ${snow};
+      const host = document.querySelector('main [data-composer-body]');
+      const edge = layer.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
+      const canvas = layer.querySelector('canvas');
+      const ctx = canvas.getContext('2d');
+      const band = ctx.getImageData(0, canvas.height - 4, canvas.width, 4).data;
+      return { edge, outsideClip: layer.parentElement === host.closest('[data-codex-composer-root]'),
+        painted: band.some((value, i) => i % 4 === 3 && value > 128),
+        cornersClear: [0, canvas.width - 1].every(x =>
+          !ctx.getImageData(x, 0, 1, canvas.height).data.some((value, i) => i % 4 === 3 && value)),
+        pointerEvents: getComputedStyle(layer).pointerEvents, decorative: layer.getAttribute('aria-hidden') };
+    })()`);
+    assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, painted: true, cornersClear: true, pointerEvents: 'none', decorative: 'true' });
+    await evaluate('window.dispatchEvent(new Event("blur"))');
+    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').animationName`), 'none', 'falling snow pauses on blur');
+    await evaluate('window.dispatchEvent(new Event("focus"))');
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'reduced motion leaves only the snow edge');
+    await send('Emulation.setEmulatedMedia', { features: [] });
+    await click(winterToggle);
+    await waitFor(`!${snow}`, 'disabling winter removes its decorative layer');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('[data-testid="prism-wallpaper-card"]');

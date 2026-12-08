@@ -616,7 +616,7 @@
     state = next;
     if (!sameThread) usage = snapshot = null;
     setAttr(state?.surface, 'data-prism-codex-surface', state?.view);
-    settings.syncWallpaperSurface(state?.surface);
+    settings.syncWallpaperSurface(state?.surface, state?.composer);
     if (!state?.trailing) syncRunning();
     if (state) {
       setAttr(state.auraView, 'data-prism-codex-aura-view', '');

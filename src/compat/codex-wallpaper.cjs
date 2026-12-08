@@ -6,7 +6,7 @@
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3,
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, winterScene: false,
   };
   const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
   const idleLabels = {
@@ -431,6 +431,7 @@
   }
 
   function create() {
+    const winter = root.__codexPrismWinter.create();
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const lifetime = new AbortController();
     const events = new BroadcastChannel(storage);
@@ -445,7 +446,6 @@
       const width = entry.borderBoxSize[0]?.inlineSize ?? entry.target.offsetWidth;
       frame.style.setProperty(sidebarWidth, `${width}px`);
     });
-    // Tab selection changes the wallpaper backing without resolving or measuring the composer.
     const workspaceSelection = new MutationObserver(records => {
       if (records.some(({ target }) => target.closest(
         '[data-app-shell-tab-strip-controller="right"], [data-app-shell-tab-panel-controller="right"]',
@@ -465,7 +465,6 @@
     let pending;
     let idleControl;
     database.catch(() => {});
-
     function syncIdleTimer() {
       clearTimeout(idleTimer);
       idleTimer = undefined;
@@ -574,14 +573,12 @@
       if (hasHue) html.style.setProperty('--prism-wallpaper-hue', String(config.hue));
       else html.style.removeProperty('--prism-wallpaper-hue');
     }
-
     function syncOptions() {
       for (const [name, { input, track }] of controls) {
         input.checked = Boolean(config[name]);
         if (track) track.dataset.switchOn = input.checked ? '1' : '0';
       }
     }
-
     function mountOption(anchor, name, labelText, description) {
       if (!anchor) return;
       let control = controls.get(name);
@@ -628,7 +625,7 @@
           label.append(input, text);
         }
         wrapper.append(label);
-        anchor.after(wrapper);
+        anchor.insertAdjacentElement(name === 'winterScene' ? 'beforebegin' : 'afterend', wrapper);
         control = { anchor, input, text, detail, track };
         controls.set(name, control);
       }
@@ -638,7 +635,6 @@
         control.input.setAttribute('aria-label', labelText);
       }
     }
-
     function sampleSavedImage(blob, rev) {
       if (samplingRevision === rev) return;
       samplingRevision = rev;
@@ -646,12 +642,12 @@
         if (!destroyed) void sync(saved => saved.rev === rev && saved.hue === undefined ? { ...saved, hue } : saved);
       });
     }
-
     async function sync(change) {
       try {
         const { blob, name, ...saved } = await transaction(await database, change);
         if (destroyed) return { ok: false, code: 'bridge-disposed' };
         config = saved;
+        winter.setEnabled(config.winterScene === true);
         if (!validIdleMinutes(config.idlePauseMinutes)) config.idlePauseMinutes = defaults.idlePauseMinutes;
         const previousUrl = url;
         if (!config.enabled || !blob) url = '';
@@ -754,7 +750,8 @@
         idleSince = Date.now();
         syncIdleTimer();
       },
-      setSurface(next) {
+      setSurface(next, composer) {
+        winter.setHost(composer);
         if (surface === next) { client.syncVideoPlayback(); return; }
         surface = next;
         syncFrame();
@@ -769,6 +766,7 @@
           blur.parentElement.querySelector('.ag-prism-wp-slider-head span').textContent = label;
         }
         mountOption(container.querySelector('.ag-prism-wp-path-row'), 'useWallpaperAccent', accent);
+        mountOption(container.querySelector('[data-testid="prism-wallpaper-slot"]'), 'winterScene', ...root.__codexPrismWinter.copy(lang));
         mountIdleControl(container, lang);
         mountOption(container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]'),
           'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
@@ -780,6 +778,7 @@
       },
       destroy() {
         destroyed = true;
+        winter.destroy();
         lifetime.abort();
         clearTimeout(idleTimer);
         events.close();

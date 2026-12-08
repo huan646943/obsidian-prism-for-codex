@@ -35,6 +35,8 @@ html[data-prism-codex="crystal"] {
   --prism-accent: #2563eb; --prism-popover: #fffffff5; --prism-pill: #eef3fa; --prism-bubble: #eaf1fb;
   --ag-cs-ripple-ink: #556682; --ag-cs-ripple-wave: #2563eb;
   --prism-menu-bg: #fcfdfff9;
+  --prism-menu-sheen: linear-gradient(#fff,#eef5fd80 64%,transparent);
+  --prism-menu-shadow: inset 0 1px #fff, 0 13px 30px -12px #15336055;
   --prism-composer-shadow: 0 1px 3px #0f172a0f, 0 10px 28px -6px #1e3a8a1a, 0 0 0 1px #0f172a14;
   --prism-run-core: #fff;
   --prism-run-dot: #2563eb;
@@ -48,6 +50,8 @@ html[data-prism-codex="alabaster"] {
   --prism-accent: #c25934; --prism-popover: #fffffff5; --prism-pill: #f2efe7; --prism-bubble: #efece2;
   --ag-cs-ripple-ink: #665c4e; --ag-cs-ripple-wave: #c25934;
   --prism-menu-bg: #fdfbf7f9;
+  --prism-menu-sheen: linear-gradient(#fffefa,#faedda75 64%,transparent);
+  --prism-menu-shadow: inset 0 1px #fff, 0 13px 30px -12px #5a392455;
   --prism-composer-shadow: 0 1px 3px #2a20140f, 0 10px 26px -6px #4434201a, 0 0 0 1px #2a201413;
   --prism-run-core: #fff;
   --prism-run-dot: #c25934;
@@ -268,7 +272,7 @@ html[data-prism-codex] :is(
   background-image: var(--prism-menu-sheen, none);
   border: 1px solid var(--prism-menu-border, var(--prism-edge));
   border-radius: 13px;
-  box-shadow: inset 0 1px 0 #ebf3ff1d, 0 20px 46px -14px #000000b3;
+  box-shadow: var(--prism-menu-shadow, inset 0 1px 0 #ebf3ff1d, 0 20px 46px -14px #000000b3);
   backdrop-filter: blur(16px) saturate(140%);
 }
 html[data-prism-codex] [data-model-picker-view] :is([role="menuitemradio"], [role="option"], [role="menuitem"]) {

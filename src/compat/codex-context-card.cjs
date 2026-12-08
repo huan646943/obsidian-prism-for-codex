@@ -21,6 +21,13 @@
         margin: 0; width: var(--prism-card-width); box-sizing: border-box; overflow: visible;
         transform: none !important;
       }
+      :host-context(html:is([data-prism-codex="crystal"], [data-prism-codex="alabaster"])) #context-card:popover-open {
+        background: var(--prism-menu-sheen) var(--prism-menu-bg) !important;
+        box-shadow: var(--prism-menu-shadow) !important;
+      }
+      :host-context(html:is([data-prism-codex="crystal"], [data-prism-codex="alabaster"])) #context-card .pv-well {
+        background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+      }
       :host([data-prism-codex-context]) .bar > :is([data-card="five"], [data-card="week"], [data-card="speed"]) {
         display: none !important;
       }
