@@ -625,7 +625,7 @@
           label.append(input, text);
         }
         wrapper.append(label);
-        anchor.insertAdjacentElement(name === 'winterScene' ? 'beforebegin' : 'afterend', wrapper);
+        anchor.after(wrapper);
         control = { anchor, input, text, detail, track };
         controls.set(name, control);
       }
@@ -766,10 +766,10 @@
           blur.parentElement.querySelector('.ag-prism-wp-slider-head span').textContent = label;
         }
         mountOption(container.querySelector('.ag-prism-wp-path-row'), 'useWallpaperAccent', accent);
-        mountOption(container.querySelector('[data-testid="prism-wallpaper-slot"]'), 'winterScene', ...root.__codexPrismWinter.copy(lang));
         mountIdleControl(container, lang);
-        mountOption(container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]'),
-          'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
+        const palette = container.querySelector('[data-ag-cs-group="appearance"] [data-ag-cs-row="palette"]');
+        mountOption(palette, 'winterScene', ...root.__codexPrismWinter.copy(lang));
+        mountOption(palette, 'fullWindow', scope, scopeDescriptions[lang] || scopeDescriptions.en);
         syncOptions();
       },
       reset() {

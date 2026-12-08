@@ -61,7 +61,7 @@ input[type=range]{appearance:none;background:transparent}
 .Range-CJS9gM{position:relative;display:block;width:90%;height:18px;overflow:hidden}
 #warning{position:absolute;inset:auto 0 100%;padding:8px;background:#443624;z-index:8}
 #warning a{color:#eff6ff}
-[role=status]{position:absolute;top:40%;left:45%}
+main [role=status]{position:absolute;top:40%;left:45%}
 </style></head><body><aside data-app-shell-page-sidebar>
 <nav data-app-navigation-rail>
 <button data-sidebar-destination="builtin:home" data-selected>Home</button>
@@ -331,6 +331,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
     'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs', 'src/compat/codex-context-card.cjs',
     'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-winter.cjs', 'src/compat/codex-wallpaper.cjs',
+    'src/compat/codex-settings-layout.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
   const recordMascotActions = `
@@ -1608,10 +1609,14 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   }
   assert.equal(await evaluate(`(${dialog}).contains(document.activeElement)`), true, 'native dialog acquires focus');
   assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-subtab]')].map(tab => tab.dataset.agCsSubtab)`),
-    ['all', 'appearance', 'interaction', 'beta', 'about']);
+    ['all', 'appearance', 'interaction', 'modules', 'beta', 'about']);
   assert.equal(await evaluate(`Boolean((${dialog}).querySelector(
-    '[data-ag-cs-group="thought"], [data-ag-cs-group="modules"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
+    '[data-ag-cs-group="thought"], [data-ag-cs-repo-sync], [data-ag-cs-uninstall], [data-testid="prism-suggester-slot"]'))`), false,
   'unavailable host options are removed from the settings dialog');
+  assert.deepEqual(await evaluate(`[...(${dialog}).querySelectorAll('[data-ag-cs-group="modules"] [data-ag-cs-row]')]
+    .map(row => row.dataset.agCsRow)`), ['performanceMode', 'motionLevel', 'targetFps']);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="winterScene"]').parentElement.dataset.prismSettingsSection`), '2');
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-cfg-footer]').closest('[data-ag-cs-group]').dataset.agCsGroup`), 'about');
   await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').click()`);
   assert.equal(await evaluate(`document.querySelector('[data-ag-cs-subtab="about"]').getAttribute('aria-selected')`), 'true');
   const aboutLinks = await evaluate(`(() => {
@@ -1759,6 +1764,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate(`document.activeElement.dataset.agCsSubtab`), 'interaction');
   assert.equal(await evaluate('document.activeElement.getAttribute("aria-selected")'), 'true');
   assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineWidth`), '2px', 'keyboard focus remains visible');
+  await key('ArrowRight', 39);
+  assert.equal(await evaluate(`document.activeElement.dataset.agCsSubtab`), 'modules');
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="performanceMode"]').checkVisibility()`), true);
+  assert.equal(await evaluate(`document.querySelector('[data-ag-cs-row="winterScene"]').checkVisibility()`), false);
   await key('Home', 36);
   assert.equal(await evaluate('document.activeElement.dataset.agCsSubtab'), 'all');
   await key('End', 35);
@@ -2870,7 +2879,17 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.fail(detail);
   }
   const wallpaperSelector = name => `document.querySelector('[data-testid="prism-wp-${name}"]')`;
-  const clickWallpaper = name => click(wallpaperSelector(name));
+  const clickWallpaper = async name => {
+    const control = wallpaperSelector(name);
+    await waitFor(`(${control})?.matches(':not([disabled], [aria-disabled="true"])')`, `wallpaper control ${name} can be used`);
+    await evaluate(`(${control}).scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    await waitFor(`(() => {
+      const button = ${control};
+      const rect = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    })()`, `wallpaper control ${name} is visible and hit-testable`);
+    await click(control);
+  };
   const openWallpaper = async () => {
     if (!await evaluate(`(${dialog})?.open || false`)) await openSettings();
     await click(`document.querySelector('[data-ag-cs-subtab="beta"]')`);
@@ -2891,9 +2910,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await send('Page.setInterceptFileChooserDialog', { enabled: true });
     try {
       await clickWallpaper('pick-btn');
+      const picker = '#prism-codex-settings input[type=file][accept*=".mp4"]';
+      await waitFor(`Boolean(document.querySelector(${JSON.stringify(picker)}))`, 'the wallpaper picker opens');
       const { root } = await send('DOM.getDocument', { depth: 0 });
       const { nodeId } = await send('DOM.querySelector', {
-        nodeId: root.nodeId, selector: '#prism-codex-settings input[type=file][accept*=".mp4"]',
+        nodeId: root.nodeId, selector: picker,
       });
       assert.ok(nodeId, 'the wallpaper picker requests a local file');
       await send('DOM.setFileInputFiles', { nodeId, files: [path] });
@@ -2966,16 +2987,27 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.equal(await evaluate(`document.querySelector('[data-testid="prism-wallpaper-card"] .ag-prism-wp-title').textContent`),
       '自定义静态 / 动态背景壁纸');
     assert.equal(await evaluate(`document.querySelector('[data-ag-cs-group="beta"]')
-      .querySelector('.ag-cs-settings-subhead, [data-testid="prism-beta-notice"]') === null`), true,
+      .querySelector(':scope > .ag-cs-settings-subhead, [data-testid="prism-beta-notice"]') === null`), true,
       'the wallpaper section has no Beta heading or experimental notice');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-prism-wallpaper-heading]')].map(heading => heading.textContent)`),
+      ['选择壁纸', '画面', '播放']);
     assert.equal(await evaluate(`(${wallpaperSelector('status')}).textContent`), '未启用壁纸（零资源占用）。');
     const winter = wallpaperOption('winterScene');
     const winterToggle = `(${winter}).closest('[data-ui-kind="switch"]')`;
+    const clickWinter = async () => {
+      await evaluate(`${winterToggle}.scrollIntoView({ block: 'center' })`);
+      await click(winterToggle);
+    };
     const snow = "document.querySelector('[data-prism-winter]')";
     assert.equal(await evaluate(`(${winter}).checked || Boolean(${snow})`), false, 'winter is off by default');
-    assert.equal(await evaluate(`(${winter}).closest('[data-ag-cs-group="beta"]') != null`), true);
-    await click(winterToggle);
+    assert.equal(await evaluate(`(${winter}).closest('[data-ag-cs-group="appearance"]') != null && !(${winter}).checkVisibility()`),
+      true, 'the winter switch belongs to Appearance and is hidden on the Wallpaper tab');
+    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
+    await clickWinter();
     await waitFor(`Boolean(${snow})`, 'winter works without selecting media');
+    await openWallpaper();
+    assert.equal(await evaluate(`(${winter}).checked && Boolean(${snow})`), true, 'changing settings tabs preserves the enabled scene');
+    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
     await waitFor(`!${snow}.hidden`, 'winter positions outside the clipped composer');
     const winterLayer = await evaluate(`(() => {
       const layer = ${snow};
@@ -2997,8 +3029,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'reduced motion leaves only the snow edge');
     await send('Emulation.setEmulatedMedia', { features: [] });
-    await click(winterToggle);
+    await clickWinter();
     await waitFor(`!${snow}`, 'disabling winter removes its decorative layer');
+    await openWallpaper();
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('[data-testid="prism-wallpaper-card"]');

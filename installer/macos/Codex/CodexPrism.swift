@@ -19,7 +19,7 @@ private let rendererModules = [
     "usage-core.js", "i18n-core.js", "i18n-locales.js", "home-studio-panel.js",
     "settings-panel.js", "i18n-ext-beta4.js", "settings-ext-beta4.js", "font-customizer.js", "smooth-caret.js", "motion-engine.js",
     "wallpaper-client.js", "wallpaper-settings-ui.js", "codex-winter.cjs", "codex-wallpaper.cjs", "codex-mascot-roof.cjs", "codex-sidebar-running.cjs",
-    "codex-typing-effects.cjs", "codex-host-observer.cjs", "codex-context-card.cjs", "codex-runtime.cjs",
+    "codex-typing-effects.cjs", "codex-host-observer.cjs", "codex-context-card.cjs", "codex-settings-layout.cjs", "codex-runtime.cjs",
 ]
 private let payloadError = NSError(domain: service, code: 1, userInfo: [
     NSLocalizedDescriptionKey: "The Prism renderer resources are missing."

@@ -521,47 +521,6 @@
         if (movingPill === pill) movingPill = null;
       });
     }
-    function arrangeSettings() {
-      if (mountPoint.querySelector('.ag-cs-settings-scroll-body')) return;
-      const groups = mountPoint.querySelector('.ag-cs-settings-groups');
-      const footer = mountPoint.querySelector('[data-ag-cs-cfg-footer]');
-      const tablist = mountPoint.querySelector('[role="tablist"]');
-      if (!groups || !footer || !tablist) return;
-      const body = document.createElement('div');
-      body.className = 'ag-cs-settings-scroll-body';
-      body.tabIndex = 0;
-      groups.before(body);
-      body.append(groups, footer);
-      const allTab = tablist.querySelector('[data-ag-cs-subtab="all"]');
-      if (allTab) tablist.prepend(allTab);
-      const tabs = [...tablist.querySelectorAll('[role="tab"]')];
-      function syncTabStops() {
-        for (const tab of tabs) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
-      }
-      syncTabStops();
-      tablist.addEventListener('click', event => {
-        if (!event.target.closest('[role="tab"]')) return;
-        queueMicrotask(() => {
-          syncTabStops();
-          body.scrollTop = 0;
-        });
-      }, true);
-      tablist.addEventListener('keydown', event => {
-        const current = tabs.indexOf(event.target);
-        if (current < 0) return;
-        const last = tabs.length - 1;
-        const next = {
-          ArrowLeft: (current + last) % tabs.length,
-          ArrowRight: (current + 1) % tabs.length,
-          Home: 0,
-          End: last,
-        }[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        tabs[next].click();
-        tabs[next].focus();
-      });
-    }
     function pruneHostSettings() {
       for (const row of mountPoint.querySelectorAll('[data-ag-cs-row]')) {
         if (!visibleSetting(row.dataset.agCsRow)) row.remove();
@@ -574,10 +533,9 @@
       const wallpaperGroup = mountPoint.querySelector('[data-ag-cs-group="beta"]');
       wallpaperGroup?.querySelector('.ag-cs-settings-subhead')?.remove();
       wallpaperGroup?.querySelector('[data-testid="prism-beta-notice"]')?.remove();
-      for (const card of mountPoint.querySelectorAll('.ag-cs-settings-card:empty')) card.remove();
       const about = mountPoint.querySelector('[data-ag-cs-about]');
       for (const child of about?.children ? [...about.children] : []) {
-        if (!child.matches('.ag-cs-about-project, .ag-cs-about-license, [data-prism-codex-update]')) child.remove();
+        if (!child.matches('.ag-cs-about-project, .ag-cs-about-license, [data-prism-codex-update], [data-ag-cs-cfg-footer]')) child.remove();
       }
       if (about && !about.querySelector('.ag-cs-about-project')) {
         const project = document.createElement('a');
@@ -591,13 +549,6 @@
         summary?.append(' · Obsidian Prism / RMvdesi');
       }
       mountUpdate(about, getLang());
-      for (const group of mountPoint.querySelectorAll('[data-ag-cs-group]')) {
-        if (group.querySelector('[data-ag-cs-row], [data-testid="prism-wallpaper-slot"], [data-ag-cs-about]')) continue;
-        const tab = mountPoint.querySelector(`[data-ag-cs-subtab="${group.dataset.agCsGroup}"]`);
-        if (tab?.getAttribute('aria-selected') === 'true') mountPoint.querySelector('[data-ag-cs-subtab="appearance"]').click();
-        tab?.remove();
-        group.remove();
-      }
     }
     function render() {
       localize();
@@ -624,7 +575,7 @@
       pruneHostSettings();
       wallpaper.mountOptions(mountPoint, lang);
       typingEffects.mountSetting(mountPoint, lang, get('typingEffects'), value => applyBatch({ typingEffects: value }));
-      arrangeSettings();
+      root.__codexPrismArrangeSettings(mountPoint, lang);
       if (before && !focused.isConnected) {
         [...mountPoint.querySelectorAll('[data-ag-cs-key="language"]')]
           .find(option => option.dataset.agCsVal === before)?.focus();
