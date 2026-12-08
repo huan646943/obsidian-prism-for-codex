@@ -215,22 +215,15 @@
       let host, layer, dust, style, events, observer, positionFrame, dustFrame, animation;
       let scene = 'off';
       let scope = 'composer';
-      let surface, backgroundMount, fullWindow, hasVideo;
+      let surface, backgroundMount, fullWindow;
       let rainBand;
       let sceneControl, scopeControl;
       let lastDust = -Infinity;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
       function syncMotion(active = !document.hidden && document.hasFocus()) {
-        if (active && hasVideo && backgroundMount) {
-          const video = document.getElementById('ag-prism-wallpaper-root')?.querySelector('video');
-          active = !video || video.paused || video.ended;
-        }
         layer?.toggleAttribute('data-active', active);
         if (!active) animation?.cancel();
-      }
-      function onVideoState(event) {
-        if (event.target.closest?.('#ag-prism-wallpaper-root')) syncMotion();
       }
 
       function positionRainColumns(bounds) {
@@ -374,7 +367,6 @@
         const next = config.weatherScene;
         const nextScope = config.weatherScope === 'background' ? 'background' : 'composer';
         fullWindow = config.fullWindow;
-        hasVideo = config.enabled && config.mediaType === 'video';
         if (sceneControl) syncControl(sceneControl, scenes, next);
         if (scopeControl) syncControl(scopeControl, scopes, nextScope, next === 'off');
         if (next === scene && nextScope === scope) {
@@ -416,9 +408,6 @@
         document.addEventListener('visibilitychange', () => syncMotion(), options);
         if (background) {
           if (scene === 'rain') observer = new ResizeObserver(schedulePosition);
-          for (const event of ['play', 'pause', 'ended', 'emptied']) {
-            document.addEventListener(event, onVideoState, { ...options, capture: true });
-          }
         } else {
           observer = new ResizeObserver(schedulePosition);
           window.addEventListener('resize', schedulePosition, options);

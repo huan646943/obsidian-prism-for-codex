@@ -3731,18 +3731,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         }
         await openSettings();
         await evaluate(interaction);
-        await selectWeather('rain');
-        await waitFor(`${layer}?.dataset.prismWinter === 'rain'`, 'enabling weather retains the selected scene');
+        await selectWeather('snow');
         await setScope('background');
-        await waitFor(`${background} && !${background}.hasAttribute('data-active')`, 'playing video takes priority over full background rain');
-        await closeSettings();
-        await evaluate(`(${player}).pause(); window.dispatchEvent(new Event('focus'))`);
-        await expectVideoFrames('the existing wallpaper resumes with weather configured');
-        assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);
-        await openSettings();
-        await evaluate(interaction);
+        for (const scene of ['snow', 'rain', 'fireflies']) {
+          await selectWeather(scene);
+          await waitFor(`${background}?.dataset.prismWinter === '${scene}' &&
+            ${background}.getAnimations({subtree:true}).length > 0`, `${scene} animates in the full background`);
+          await expectVideoFrames(`wallpaper keeps playing alongside full-background ${scene}`);
+          await evaluate("window.dispatchEvent(new Event('blur'))");
+          assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);
+          await evaluate("window.dispatchEvent(new Event('focus'))");
+        }
+        await selectWeather('rain');
         await setScope('composer');
-        await waitFor(`${layer} && !${background}`, 'local rain may coexist with video');
+        await waitFor(`${layer}?.dataset.prismWinter === 'rain' && !${background}`, 'local rain may coexist with video');
         await selectWeather('off');
         await waitFor(`!${layer}`, 'the weather test restores the default');
         await closeSettings();
