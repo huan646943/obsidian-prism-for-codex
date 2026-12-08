@@ -1258,13 +1258,51 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return getComputedStyle(actor).pointerEvents === 'none' && !stage.contains(hit);
   })()`;
   assert.equal(await evaluate(mascotPose), 'none', 'the closed statistics card leaves pets standing');
+  await evaluate(`(() => {
+    const panel = (${card});
+    window.contextLayoutReads = 0;
+    panel.getBoundingClientRect = function () {
+      if (!this.matches(':popover-open')) window.contextLayoutReads++;
+      return HTMLElement.prototype.getBoundingClientRect.call(this);
+    };
+  })()`);
   await click(context);
   assert.equal(await evaluate(`(${card}).hidden`), false, 'mouse activates the context detail once');
+  assert.equal(await evaluate(`(${card}).matches(':popover-open')`), true, 'the card opens in the browser top layer');
+  await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+  assert.equal(await evaluate('window.contextLayoutReads'), 0, 'opening skips synchronous and next-frame in-flow card measurement');
+  assert.equal(await evaluate(`(${card}).style.getPropertyValue('max-width')`), '',
+    'the shared dashboard does not refit the top-layer card');
+  assert.equal(await evaluate(`(() => {
+    const panel = (${card});
+    const rect = panel.getBoundingClientRect();
+    const button = (${context});
+    const hit = panel.getRootNode().elementFromPoint(rect.left + 12, rect.top + 12);
+    return rect.bottom < button.getBoundingClientRect().top && panel.contains(hit);
+  })()`), true, 'the area above the input is visible and hit-testable');
   assert.equal(await evaluate(mascotPose), 'peek', 'opening the card tucks the original pets into its roof');
   assert.equal(await evaluate(rightSideClear), true, 'tucked pets give up the right-hand hit area');
   assert.equal(await evaluate(hasOnlyRing), true, 'opening the card keeps the circular indicator');
+  await evaluate(`(() => {
+    const panel = (${card});
+    window.contextCloseFrames = new Promise(resolve => {
+      panel.getRootNode().addEventListener('click', () => {
+        const boundsWhileClosed = [];
+        function sample() {
+          boundsWhileClosed.push(panel.getClientRects().length);
+          if (boundsWhileClosed.length === 6) resolve(boundsWhileClosed);
+          else requestAnimationFrame(sample);
+        }
+        queueMicrotask(sample);
+      }, { once: true });
+    });
+  })()`);
   await click(context);
   assert.equal(await evaluate(`(${card}).hidden`), true, 'second click closes the detail');
+  assert.equal(await evaluate(`(${card}).matches(':popover-open')`), false, 'closing removes the card from the top layer');
+  assert.deepEqual(await evaluate('window.contextCloseFrames'), [0, 0, 0, 0, 0, 0],
+    'the card paints no box on the closing click or during the next five frames');
+  await evaluate(`delete (${card}).getBoundingClientRect; delete window.contextLayoutReads; delete window.contextCloseFrames;`);
   assert.equal(await evaluate(mascotPose), 'none', 'closing the card restores the standing pets');
   await evaluate(`(${context}).focus()`);
   await key('Enter', 13);
@@ -1287,7 +1325,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate(`getComputedStyle((${context}).querySelector('#context-percent')).opacity`), '1');
   assert.deepEqual(await evaluate(footerStats), { chips:['cache', 'context'], beforeModel:true });
   assert.equal(await evaluate(hasOnlyRing), true);
-  assert.equal(await evaluate(`(${card}) === narrowCard && !narrowCard.hidden && narrowCard.getBoundingClientRect().left >= 0`), true,
+  assert.deepEqual(await evaluate(`({
+    retained: (${card}) === narrowCard,
+    visible: !narrowCard.hidden && narrowCard.matches(':popover-open'),
+    inViewport: narrowCard.getBoundingClientRect().left >= 0 &&
+      narrowCard.getBoundingClientRect().right <= innerWidth,
+  })`), { retained: true, visible: true, inViewport: true },
     'the open card survives the switch to a compact layout');
   assert.equal(await evaluate(mascotPose), 'peek', 'narrowing keeps the pets tucked while the card is open');
   await key('Escape', 27);

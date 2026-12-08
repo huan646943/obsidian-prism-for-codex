@@ -459,9 +459,10 @@
 
   const contextButton = 'button[data-card="context"]';
   const { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
-    parkStatisticsCard, syncStatisticsPlacement } =
+    parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement } =
     root.__codexPrismCreateContextCard({
       contextButton, permissionsControl, nativePopoverObserver, getTelemetry: () => telemetry,
+      getComposer: () => state.composer,
       getCardBounds: cardBounds,
       hasPermissionWarning: () => permissionWarning, setSuspendedStatistics: button => { suspendedStatistics = button; },
     });
@@ -507,6 +508,7 @@
       getAnchors: () => state?.toolbar?.isConnected ? [state.toolbar] : [],
       insertBar,
       getCardBounds: cardBounds,
+      ownsContextLayout: card => card.hasAttribute('popover'),
       canPreviewCard: () => false,
       matchPreviewToClick: true,
       bubbleChipClicks: true,
@@ -528,6 +530,7 @@
     if (composerFrame) cancelAnimationFrame(composerFrame);
     composerFrame = 0;
     nativePopoverObserver.disconnect();
+    clearStatisticsPlacement();
     state?.composer.removeEventListener('pointerover', onNativeComposerControl, true);
     state?.composer.removeEventListener('pointerdown', onNativeComposerControl, true);
     stopButton?.removeAttribute('data-prism-codex-stop');
@@ -728,8 +731,8 @@
       document.removeEventListener('pointerdown', onSwitchPointerDown, true);
       if (switchHoldTimer) clearTimeout(switchHoldTimer);
       document.removeEventListener('click', onStatisticsOutside, true);
-      document.removeEventListener('scroll', syncStatisticsPlacement, true);
-      window.removeEventListener('resize', syncStatisticsPlacement);
+      document.removeEventListener('scroll', scheduleStatisticsPlacement, true);
+      window.removeEventListener('resize', scheduleStatisticsPlacement);
       reducedMotion.removeEventListener('change', onReducedMotionChange);
       for (const menu of document.querySelectorAll(`[${modelMenuAttribute}]`)) menu.removeAttribute(modelMenuAttribute);
       for (const slider of document.querySelectorAll(effortSliderSelector)) slider.removeAttribute('data-prism-codex-effort');
@@ -755,8 +758,8 @@
   document.addEventListener('pointerdown', onStatisticsOutside, true);
   document.addEventListener('pointerdown', onSwitchPointerDown, true);
   document.addEventListener('click', onStatisticsOutside, true);
-  document.addEventListener('scroll', syncStatisticsPlacement, { capture: true, passive: true });
-  window.addEventListener('resize', syncStatisticsPlacement, { passive: true });
+  document.addEventListener('scroll', scheduleStatisticsPlacement, { capture: true, passive: true });
+  window.addEventListener('resize', scheduleStatisticsPlacement, { passive: true });
   reducedMotion.addEventListener('change', onReducedMotionChange);
   root.addEventListener('pointermove', rim.onPointerMove, rimPointerOptions);
   applyPreferences();

@@ -2,13 +2,24 @@
 (() => {
   globalThis.__codexPrismCreateContextCard = ({
     contextButton, permissionsControl, nativePopoverObserver,
-    getTelemetry, getCardBounds, hasPermissionWarning, setSuspendedStatistics,
+    getTelemetry, getComposer, getCardBounds, hasPermissionWarning, setSuspendedStatistics,
   }) => {
     const statisticsButton = 'button[data-card]';
+    let placementFrame = 0;
+    const cardResizeObserver = new ResizeObserver(scheduleStatisticsPlacement);
     const contextSkin = `
+      #context-card[popover] {
+        /* A discrete display transition can keep drawing the card after it leaves the top layer. */
+        transition: none !important;
+        animation: none !important;
+      }
+      #context-card[popover]:not(:popover-open) {
+        display: none !important;
+      }
       #context-card:popover-open {
         position: fixed; inset: auto; left: var(--prism-card-left); bottom: var(--prism-card-bottom);
-        margin: 0; width: var(--prism-card-width); overflow: visible;
+        margin: 0; width: var(--prism-card-width); box-sizing: border-box; overflow: visible;
+        transform: none !important;
       }
       :host([data-prism-codex-context]) .bar > :is([data-card="five"], [data-card="week"], [data-card="speed"]) {
         display: none !important;
@@ -46,7 +57,11 @@
       const shadow = bar.shadowRoot;
       const button = shadow?.querySelector(contextButton);
       if (!button || bar.hasAttribute('data-prism-codex-context')) return;
-      nativePopoverObserver.observe(shadow.getElementById('context-card'), { attributes: true, attributeFilter: ['hidden', 'inert'] });
+      const card = shadow.getElementById('context-card');
+      if (typeof card.showPopover === 'function' && typeof card.hidePopover === 'function') {
+        card.setAttribute('popover', 'manual');
+      }
+      nativePopoverObserver.observe(card, { attributes: true, attributeFilter: ['hidden', 'inert'] });
       const ring = button.querySelector('#context-ring');
       ring.setAttribute('aria-hidden', 'true');
       ring.style.setProperty('--used-angle', '0deg');
@@ -66,7 +81,7 @@
       shadow.addEventListener('click', event => {
         const trigger = event.target.closest?.(statisticsButton);
         const previous = shadow.querySelector(statisticsButton + '[aria-expanded="true"]');
-        if (!trigger || !previous || trigger === previous || shadow.getElementById('context-card').hidden) return;
+        if (!trigger || !previous || trigger === previous || card.hidden) return;
         event.stopImmediatePropagation();
         previous.setAttribute('aria-expanded', 'false');
         trigger.setAttribute('aria-expanded', 'true');
@@ -92,10 +107,13 @@
     function syncStatisticsPlacement() {
       const bar = getTelemetry()?.getPrimaryBar();
       const card = bar?.shadowRoot?.getElementById('context-card');
-      if (!card?.showPopover) return;
+      if (!card?.hasAttribute('popover')) return;
       const open = card.matches(':popover-open');
       if (card.hidden || card.inert) {
-        if (open) card.hidePopover();
+        if (open) {
+          clearStatisticsPlacement();
+          card.hidePopover();
+        }
         return;
       }
       const bounds = getCardBounds();
@@ -107,9 +125,26 @@
       card.style.setProperty('--prism-card-bottom', `${innerHeight - anchor.top + 10}px`);
       card.style.setProperty('--prism-card-width', `${width}px`);
       if (!open) {
-        card.setAttribute('popover', 'manual');
         card.showPopover();
+        cardResizeObserver.observe(getComposer());
+        cardResizeObserver.observe(bar);
       }
+    }
+
+    function scheduleStatisticsPlacement() {
+      if (placementFrame) return;
+      const card = getTelemetry()?.getPrimaryBar()?.shadowRoot?.getElementById('context-card');
+      if (!card?.hasAttribute('popover') || !card.matches(':popover-open')) return;
+      placementFrame = requestAnimationFrame(() => {
+        placementFrame = 0;
+        syncStatisticsPlacement();
+      });
+    }
+
+    function clearStatisticsPlacement() {
+      cardResizeObserver.disconnect();
+      if (placementFrame) cancelAnimationFrame(placementFrame);
+      placementFrame = 0;
     }
     function closeStatistics() {
       const active = activeStatistics();
@@ -150,6 +185,6 @@
       else card.style.removeProperty('visibility');
     }
     return { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
-      parkStatisticsCard, syncStatisticsPlacement };
+      parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement };
   };
 })();

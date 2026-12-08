@@ -187,7 +187,8 @@ const syAH=()=>{for(const it of IS.values())syH(it.host);for(const b of fEB(gD()
 const pRA=rec=>{const r=rec?.sr?.getElementById?.('context-ring');if(!r)return;rec.ringTm=cT(rec.ringTm);setIf(r,'data-anim','1');rec.ringTm=stTm(()=>{rec.ringTm=null;rA(r,'data-anim');},320);};
 const clrCF=c=>{const s=c?.style;if(s?.removeProperty){for(const key of ['margin-right','max-width','--hover-bridge-left','--hover-bridge-right'])s.removeProperty(key);}else if(s){s.marginRight='';s.maxWidth='';}};
 const fitC=(it,c)=>{
-const s=c?.style;if(!it||!c||c.hidden||!it.host||!s?.setProperty)return;
+const s=c?.style;if(!it?.host||!s?.setProperty||c.hidden)return;
+if(c===it.xCard&&envOpts?.ownsContextLayout?.(c))return;
 const hr=it.host.getBoundingClientRect?.();if(!hr||(!hr.width&&!hr.left&&!hr.right))return;
 const mr=parseFloat(s.getPropertyValue?.('margin-right'))||0,be=it.host.closest?.(CV_S+',[data-main-content-body],[data-side-panel-body],.surface-composer-card')||it.anc,br=envOpts?.getCardBounds?.(it.anc)||be?.getBoundingClientRect?.();
 const w=gW(),vw=Number(w?.innerWidth)||0,hb=!!(br&&br.width>0),minL=mx(8,(hb?br.left:0)+8),maxR=mn(vw>0?vw-8:9e4,(hb?br.right:(vw||9e4))-8);
@@ -583,8 +584,9 @@ anc.appendChild(el);return true;
 const aCh=it=>[it.fChip,it.wChip,it.cChip,it.sChip,it.xChip];
 const clC=(it,nt=false)=>{
 if(!it)return false;cHv(it);it.pinned=null;it.hoverOpen=false;
-if((!it.xCard||it.xCard.hidden)&&(!it.sCard||it.sCard.hidden))return false;
-if(it.xCard){it.xCard.hidden=true;clrCF(it.xCard);}if(it.sCard){it.sCard.hidden=true;clrCF(it.sCard);}
+const cards=[it.xCard,it.sCard];
+if(!cards.some(c=>c&&!c.hidden))return false;
+for(const c of cards)if(c){c.hidden=true;clrCF(c);}
 for(const c of aCh(it))sA(c,AE_A,'false');
 if(nt)emitB(gW(),{event:'card',host:it.host,open:false});
 if(pTm!==null)sPl();
@@ -603,7 +605,7 @@ cd.hidden=false;if(b)sA(b,AE_A,'true');
 it.pinned=pn?cd:null;it.hoverOpen=!pn;fitC(it,cd);void rIn(it);
 emitB(gW(),{event:'card',host:it.host,open:true,data:it.snap||lS});
 if(opensContext)envOpts?.onContextCardOpen?.();
-const rf=gW()?.requestAnimationFrame;isFn(rf)?rf(()=>fitC(it,cd)):stTm(()=>fitC(it,cd),0);
+const rf=gW()?.requestAnimationFrame,fit=()=>fitC(it,cd);isFn(rf)?rf(fit):stTm(fit,0);
 if(pTm!==null)sPl();
 };
 const eDC=d=>{if(!dOff&&d&&isFn(d.addEventListener))dOff=on(d,'click',ev=>{for(const it of IS.values())if(ev?.target!==it.host&&!it.host.contains?.(ev?.target))clC(it,true);});};
