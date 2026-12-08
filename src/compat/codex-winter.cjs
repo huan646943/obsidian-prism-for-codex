@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 (() => {
   const copy = {
-    en: ['Winter scene', 'Adds gentle snowfall and a frosted edge above the message box.'],
-    'zh-CN': ['冬日场景', '输入框上方轻轻飘雪，顶边覆一层薄霜。'],
-    'zh-TW': ['冬日場景', '輸入框上方輕輕飄雪，頂邊覆一層薄霜。'],
-    ja: ['冬のシーン', '入力欄の上に薄く雪が積もり、雪が静かに舞います。'],
-    ko: ['겨울 장면', '입력창 위에 눈이 얇게 쌓이고 눈송이가 흩날립니다.'],
-    es: ['Escena invernal', 'Añade nieve suave y escarcha sobre el cuadro de mensaje.'],
-    fr: ['Scène hivernale', 'Ajoute des flocons et du givre au-dessus de la zone de saisie.'],
-    de: ['Winterszene', 'Lässt Schnee über dem Eingabefeld fallen und Reif entstehen.'],
-    tr: ['Kış sahnesi', 'Mesaj kutusunun üzerinde hafif kar ve kırağı gösterir.'],
+    en: ['Winter scene', 'Adds gentle snowfall above the message box.'],
+    'zh-CN': ['冬日场景', '输入框上方轻轻飘雪，打字时带起少量雪尘。'],
+    'zh-TW': ['冬日場景', '輸入框上方輕輕飄雪，打字時帶起少量雪塵。'],
+    ja: ['冬のシーン', '入力欄の上で雪が静かに舞います。'],
+    ko: ['겨울 장면', '입력창 위에 눈송이가 흩날립니다.'],
+    es: ['Escena invernal', 'Añade una nevada suave sobre el cuadro de mensaje.'],
+    fr: ['Scène hivernale', 'Ajoute des flocons au-dessus de la zone de saisie.'],
+    de: ['Winterszene', 'Lässt Schnee über dem Eingabefeld fallen.'],
+    tr: ['Kış sahnesi', 'Mesaj kutusunun üzerinde hafif kar yağışı gösterir.'],
   };
   const height = 138;
-  const shelf = 24;
   const css = `
     [data-prism-winter] {
-      position: fixed; z-index: 8; overflow: hidden; pointer-events: none;
+      position: absolute; z-index: 8; overflow: hidden; pointer-events: none;
       --snow-color: #e7f5ff; --snow-shadow: #7099c6;
     }
     html[data-ag-cs-theme="light"] [data-prism-winter] {
       --snow-color: #719fcd; --snow-shadow: #486f9f;
     }
     [data-prism-winter][hidden] { display: none; }
-    [data-prism-winter] canvas { position: absolute; inset: auto 0 0; width: 100%; height: 24px; }
     [data-prism-winter]::before, [data-prism-winter]::after {
       position: absolute; inset: -92px 0 23px;
       background:
@@ -57,43 +55,11 @@
     @keyframes prism-winter-fall { to { transform: translate(8px, 92px); } }
   `;
 
-  function paintRidge(canvas, width, leftRadius, rightRadius) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = shelf * dpr;
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const baseline = shelf - 1;
-    const start = Math.min(Math.max(8, leftRadius), width / 4);
-    const end = width - Math.min(Math.max(8, rightRadius), width / 4);
-    ctx.beginPath();
-    for (let x = start, i = 0; x < end; i++) {
-      const next = Math.min(end, x + 21 + (i * 37 % 40));
-      const span = next - x;
-      const rise = 1.25 + (i * 13 % 7) * .36;
-      ctx.moveTo(x, baseline);
-      ctx.bezierCurveTo(x + span * .18, baseline - rise * .46,
-        x + span * .34, baseline - rise, x + span * .49, baseline - rise);
-      ctx.bezierCurveTo(x + span * .64, baseline - rise,
-        x + span * .82, baseline - rise * .37, next, baseline);
-      ctx.closePath();
-      x = next + 2 + (i * 11 % 8);
-    }
-    const fill = ctx.createLinearGradient(start, 0, end, 0);
-    fill.addColorStop(0, '#b7d4ed00');
-    fill.addColorStop(.09, '#b7d4ede6');
-    fill.addColorStop(.91, '#b7d4ede6');
-    fill.addColorStop(1, '#b7d4ed00');
-    ctx.fillStyle = fill;
-    ctx.fill();
-  }
-
   globalThis.__codexPrismWinter = {
     copy: lang => copy[lang] ?? copy.en,
     create() {
-      let host, layer, canvas, dust, style, events, observer, positionFrame, dustFrame, animation;
+      let host, layer, dust, style, events, observer, positionFrame, dustFrame, animation;
       let enabled = false;
-      let lastRidge = '';
       let lastDust = -Infinity;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -111,15 +77,12 @@
         const visible = width > 1 && rect.height > 1 && rect.top > 6 && rect.top < innerHeight;
         layer.hidden = !visible;
         if (!visible) return;
-        Object.assign(layer.style, { left: `${left}px`, top: `${rect.top - height + 1}px`, width: `${width}px`, height: `${height}px` });
-        const { borderTopLeftRadius, borderTopRightRadius } = getComputedStyle(host);
-        const leftRadius = parseFloat(borderTopLeftRadius) || 0;
-        const rightRadius = parseFloat(borderTopRightRadius) || 0;
-        const signature = `${width}/${leftRadius}/${rightRadius}/${window.devicePixelRatio}`;
-        if (lastRidge !== signature) {
-          paintRidge(canvas, width, leftRadius, rightRadius);
-          lastRidge = signature;
-        }
+        const origin = layer.offsetParent;
+        if (!origin) return;
+        const parent = origin.getBoundingClientRect();
+        const x = left - parent.left - origin.clientLeft + origin.scrollLeft;
+        const y = rect.top - height + 1 - parent.top - origin.clientTop + origin.scrollTop;
+        Object.assign(layer.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
       }
 
       function schedulePosition() {
@@ -156,8 +119,10 @@
           return;
         }
         // Use the pets' composer root, above the clipping shell and below the pet stage.
-        host.closest('[data-codex-composer-root]').append(layer);
+        const scope = host.closest('[data-codex-composer-root]');
+        scope.append(layer);
         observer.observe(host);
+        observer.observe(scope);
         schedulePosition();
         syncMotion();
       }
@@ -173,10 +138,9 @@
           layer.setAttribute('data-prism-winter', '');
           layer.setAttribute('aria-hidden', 'true');
           layer.hidden = true;
-          canvas = document.createElement('canvas');
           dust = document.createElement('span');
           dust.setAttribute('data-snow-dust', '');
-          layer.append(canvas, dust);
+          layer.append(dust);
           observer = new ResizeObserver(schedulePosition);
           events = new AbortController();
           const options = { signal: events.signal };
@@ -193,10 +157,9 @@
           cancelAnimationFrame(dustFrame);
           positionFrame = dustFrame = undefined;
           style.remove();
-          lastRidge = '';
         }
         mount();
-        if (!enabled) layer = canvas = dust = style = events = observer = animation = undefined;
+        if (!enabled) layer = dust = style = events = observer = animation = undefined;
       }
 
       return {

@@ -781,11 +781,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const previousPalette = html.dataset.prismCodex;
     const row = document.querySelector('[data-app-action-sidebar-thread-selected="true"]');
     const bar = () => getComputedStyle(row, '::after').backgroundImage;
+    const wash = () => getComputedStyle(row).backgroundImage;
     const result = [];
     try {
       for (const palette of ['crystal', 'alabaster', 'obsidian', 'warm']) {
         html.dataset.prismCodex = palette;
         const idle = bar();
+        const idleWash = wash();
         fixture.sidebarRunning('two', true);
         await Promise.resolve();
         const spinner = row.querySelector('[data-loading-indicator]');
@@ -793,9 +795,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         const dot = getComputedStyle(spinner.querySelector('svg')).backgroundColor;
         const ring = getComputedStyle(spinner, '::before').backgroundImage;
         const running = bar();
+        const runningWash = wash();
         fixture.sidebarRunning('two', false);
         await Promise.resolve();
-        result.push({ core, dot, ring, idle, running, cleared: bar() === idle });
+        result.push({ core, dot, ring, idle, running, idleWash, runningWash, cleared: bar() === idle && wash() === idleWash });
       }
       return result;
     } finally {
@@ -812,10 +815,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const sample = sidebarPalettes[index];
     assert.deepEqual([sample.core, sample.dot, sample.cleared], [core, dot, true]);
     assert.ok(sample.ring.includes(ring));
-    if (index < 2) {
-      assert.notEqual(sample.running, sample.idle);
-      assert.ok(sample.running.includes('rgb(217, 119, 6)'));
-    } else assert.equal(sample.running, sample.idle);
+    assert.notEqual(sample.running, sample.idle);
+    assert.notEqual(sample.runningWash, sample.idleWash);
+    const runningTip = ['rgb(217, 119, 6)', 'rgb(217, 119, 6)', 'rgb(251, 188, 4)', 'rgb(246, 189, 96)'][index];
+    assert.ok(sample.running.includes(runningTip));
   }
 
   const effortAnimation = `(() => {
@@ -3013,22 +3016,38 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       const layer = ${snow};
       const host = document.querySelector('main [data-composer-body]');
       const edge = layer.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
-      const canvas = layer.querySelector('canvas');
-      const ctx = canvas.getContext('2d');
-      const band = ctx.getImageData(0, canvas.height - 4, canvas.width, 4).data;
       return { edge, outsideClip: layer.parentElement === host.closest('[data-codex-composer-root]'),
-        painted: band.some((value, i) => i % 4 === 3 && value > 128),
-        cornersClear: [0, canvas.width - 1].every(x =>
-          !ctx.getImageData(x, 0, 1, canvas.height).data.some((value, i) => i % 4 === 3 && value)),
+        accumulation: Boolean(layer.querySelector('canvas')), dust: Boolean(layer.querySelector('[data-snow-dust]')),
         pointerEvents: getComputedStyle(layer).pointerEvents, decorative: layer.getAttribute('aria-hidden') };
     })()`);
-    assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, painted: true, cornersClear: true, pointerEvents: 'none', decorative: 'true' });
+    assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, accumulation: false, dust: true, pointerEvents: 'none', decorative: 'true' });
     await evaluate('window.dispatchEvent(new Event("blur"))');
     assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').animationName`), 'none', 'falling snow pauses on blur');
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'reduced motion leaves only the snow edge');
+    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'falling snow respects reduced motion');
     await send('Emulation.setEmulatedMedia', { features: [] });
+    await closeSettings();
+    await evaluate(`(() => {
+      const shift = document.createElement('style');
+      shift.id = 'fixture-winter-shift';
+      shift.textContent = '[data-thread-composer-backdrop] { translate: -28px 15px; }';
+      document.head.append(shift);
+    })()`);
+    await click(`document.querySelector('[data-fixture-home-action="send"]')`);
+    const snowAtComposer = `(() => {
+      const layer = ${snow};
+      const body = document.querySelector('main [data-composer-body]');
+      if (!layer || layer.hidden || !body) return false;
+      const r = layer.getBoundingClientRect();
+      const box = body.getBoundingClientRect();
+      return Math.abs(r.left - box.left) < 1 && Math.abs(r.bottom - box.top - 1) < 1;
+    })()`;
+    await waitFor(`document.querySelector('[data-response-starting]') && ${snowAtComposer}`, 'snow stays at the responding composer in a translated container');
+    await waitFor(`!document.querySelector('[data-response-starting]') && ${snowAtComposer}`, 'snow stays at the completed conversation composer');
+    await evaluate(`document.querySelector('#fixture-winter-shift').remove(); fixture.scene('home')`);
+    await openSettings();
+    await evaluate(`document.querySelector('[data-ag-cs-subtab="appearance"]').click()`);
     await clickWinter();
     await waitFor(`!${snow}`, 'disabling winter removes its decorative layer');
     await openWallpaper();
