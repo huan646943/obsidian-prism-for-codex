@@ -46,8 +46,9 @@ final class CodexLaunchRecovery {
 
     init(installation: Installation) {
         self.installation = installation
-        updateStartedAt = ProcessInfo.processInfo.environment[Self.updateStartedKey]
-            .flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
+        let receipt = try? String(contentsOf: installation.updateHandoff, encoding: .utf8)
+        updateStartedAt = [receipt, ProcessInfo.processInfo.environment[Self.updateStartedKey]]
+            .compactMap { $0.flatMap(TimeInterval.init) }.max().map(Date.init(timeIntervalSince1970:))
             ?? Self.legacyHandoff(for: installation, watcherStarted: watcherStartedAt)
         seen = Set(Self.apps.compactMap { app in
             if let launch = app.launchDate, isUpdateLaunch(launch) { return nil }

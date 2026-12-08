@@ -112,11 +112,22 @@ struct CodexUpdateSource {
         return try await fetch(url, limit: limit)
     }
 
+    func download(_ candidate: Candidate, stage: CodexUpdateStage) async throws -> (manifest: Data, package: Data) {
+        let signed = try await asset(CodexUpdateManifest.manifestName, for: candidate.version, limit: 16 * 1024)
+        let manifest = try CodexUpdateManifest.verify(signed, key: stage.key, newerThan: stage.current, expected: candidate.version)
+        return (signed, try await asset(manifest.file, for: candidate.version, limit: manifest.size))
+    }
+
     private func fetch(_ url: URL, limit: Int) async throws -> Data {
         var request = URLRequest(url: url)
         request.setValue("Prism-for-Codex", forHTTPHeaderField: "User-Agent")
         let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+        guard let http = response as? HTTPURLResponse else { throw CodexUpdateManifest.failure("download-failed") }
+        if url.host == "api.github.com", http.statusCode == 429 ||
+            (http.statusCode == 403 && http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0") {
+            throw CodexUpdateManifest.failure("github-rate-limited")
+        }
+        guard http.statusCode == 200,
               http.expectedContentLength <= limit else { throw CodexUpdateManifest.failure("download-failed") }
         var data = Data()
         for try await byte in bytes {
@@ -223,6 +234,7 @@ final class CodexUpdateController {
     private let preferences: UserDefaults
     private let source = CodexUpdateSource()
     private let startApply: () async throws -> Void
+    private let store: (Data, Data) throws -> Void
     private let clock = ContinuousClock()
     private var nextCheck: ContinuousClock.Instant?
     private var nextApply: ContinuousClock.Instant?
@@ -230,12 +242,14 @@ final class CodexUpdateController {
     private var work: Task<Void, Never>?
     private var phase = "idle"
 
-    init(stage: CodexUpdateStage, preferences: UserDefaults, startApply: @escaping () async throws -> Void) {
+    init(stage: CodexUpdateStage, preferences: UserDefaults, store: ((Data, Data) throws -> Void)? = nil,
+         startApply: @escaping () async throws -> Void) {
         self.stage = stage
         self.preferences = preferences
         // Automatic updates are on by default; an explicit user "auto-off" still wins.
         preferences.register(defaults: ["automatic": true])
         self.startApply = startApply
+        self.store = store ?? { try stage.store($0, package: $1) }
     }
 
     private var automatic: Bool { preferences.bool(forKey: "automatic") }
@@ -297,11 +311,9 @@ final class CodexUpdateController {
                 guard let available else { phase = "current"; return }
                 guard download && (manual || automatic) else { phase = "available"; return }
                 phase = "downloading"
-                let signed = try await source.asset(CodexUpdateManifest.manifestName, for: available.version, limit: 16 * 1024)
-                let manifest = try CodexUpdateManifest.verify(signed, key: stage.key, newerThan: stage.current, expected: available.version)
-                let bytes = try await source.asset(manifest.file, for: available.version, limit: manifest.size)
+                let update = try await source.download(available, stage: stage)
                 guard manual || automatic else { phase = "available"; return }
-                try stage.store(signed, package: bytes)
+                try store(update.manifest, update.package)
                 preferences.set(manual, forKey: "manualApply")
                 phase = "staged"
             } catch {
