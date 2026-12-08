@@ -4,7 +4,7 @@
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'off',
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'off', weatherScope: 'composer',
   };
   const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
   const idleLabels = {
@@ -646,7 +646,6 @@
         const { blob, name, ...saved } = await transaction(await database, change);
         if (destroyed) return { ok: false, code: 'bridge-disposed' };
         config = saved;
-        winter.setScene(config.weatherScene);
         if (!validIdleMinutes(config.idlePauseMinutes)) config.idlePauseMinutes = defaults.idlePauseMinutes;
         const previousUrl = url;
         if (!config.enabled || !blob) url = '';
@@ -660,6 +659,7 @@
         syncIdleControl();
         syncIdleTimer();
         client.applyConfig(current);
+        winter.configure(current);
         root.__codexPrismWallpaperSwap?.sync(current);
         if (url !== previousUrl && previousUrl) URL.revokeObjectURL(previousUrl);
         if (change) events.postMessage('changed');
@@ -750,7 +750,7 @@
         syncIdleTimer();
       },
       setSurface(next, composer) {
-        winter.setHost(composer);
+        winter.setHost(composer, next);
         if (surface === next) { client.syncVideoPlayback(); return; }
         surface = next;
         syncFrame();
