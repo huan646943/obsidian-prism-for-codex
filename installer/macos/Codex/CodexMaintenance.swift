@@ -44,6 +44,7 @@ enum CodexMaintenance {
         var runtime = await runningPrismVersion(installation)
         var candidate: CodexUpdateSource.Candidate?
         var confirmingUninstall = false
+        var restartTarget: NSRunningApplication?
         if let runtime, let installed = status.installedVersion, runtime < installed {
             let canApply = status.registered && (installerVersion.map { $0 <= installed } ?? true)
             dialog.report(copy("本机已安装 \(installed.text)，Codex 仍在运行 \(runtime.text)。",
@@ -80,7 +81,13 @@ enum CodexMaintenance {
                     (copy("卸载并清除设置", "Uninstall, clear settings"), .purge),
                     (copy("取消卸载", "Cancel uninstall"), .cancelRemoval),
                 ], primary: false)
+            } else if restartTarget != nil {
+                dialog.setActions([
+                    (copy("重启并连接", "Restart and connect"), .restartCodex),
+                    (copy("取消", "Cancel"), .cancelRestart),
+                ], primary: false)
             } else {
+                let checkAction: (String, MaintenanceWindow.Action) = (copy("检查更新", "Check for updates"), .check)
                 let primary: (String, MaintenanceWindow.Action)
                 if status.installed == nil {
                     primary = (copy("安装并启动", "Install and open"), .install)
@@ -88,18 +95,24 @@ enum CodexMaintenance {
                     primary = (copy("直接升级", "Upgrade now"), .install)
                 } else if status.registered && runningBehind {
                     primary = (copy("应用升级", "Apply upgrade"), .reload)
-                } else if !fromInstalledApp {
+                } else if status.registered && status.running && runtime == nil {
+                    primary = (copy("重新连接", "Reconnect"), .reconnect)
+                } else if !fromInstalledApp && (!status.registered || candidate != nil) {
                     primary = (copy("打开 Prism", "Open Prism"), .openPrism)
                 } else if !status.registered {
                     primary = (copy("修复后台服务", "Repair background service"), .install)
                 } else if candidate != nil {
                     primary = (copy("下载并升级", "Download and upgrade"), .download)
+                } else if !status.running {
+                    primary = (copy("启动 Codex", "Open Codex"), .openCodex)
                 } else {
-                    primary = (status.running ? copy("打开 Codex", "Show Codex") : copy("启动 Codex", "Open Codex"), .openCodex)
+                    primary = checkAction
                 }
-                var actions = status.installed != nil || FileManager.default.fileExists(atPath: source.path) ? [primary] : []
-                if checkVersion != nil {
-                    actions.append((copy("检查更新", "Check for updates"), .check))
+                let canPerformPrimary = primary.1 == .check ? checkVersion != nil
+                    : status.installed != nil || FileManager.default.fileExists(atPath: source.path)
+                var actions = canPerformPrimary ? [primary] : []
+                if primary.1 != .check && checkVersion != nil {
+                    actions.append(checkAction)
                 }
                 if status.installed != nil {
                     actions.append((copy("卸载", "Uninstall"), .confirmRemoval))
@@ -124,6 +137,34 @@ enum CodexMaintenance {
                     dialog.report(copy("正在打开 Codex…", "Opening Codex…"), progress: .working)
                     _ = try await launchCodex()
                     dialog.report(copy("已打开 Codex。", "Codex is open."), progress: .complete)
+                case .reconnect:
+                    dialog.report(copy("正在检查 Codex 连接…", "Checking the Codex connection…"), progress: .working)
+                    let connections = await maintenanceRendererConnections(installation)
+                    connections.forEach { $0.close() }
+                    if !connections.isEmpty {
+                        try installation.restartWatcher()
+                        runtime = await waitForRuntime(installation, version: nil, dialog: dialog, timeout: .seconds(15))
+                        confirmedRuntime = true
+                    } else if let app = try CodexLaunchRecovery.hostForReconnect(installation) {
+                        restartTarget = app
+                        dialog.report(copy("等待确认重启 Codex。", "Waiting for confirmation to restart Codex."), progress: .idle,
+                                      hint: copy("当前 Codex 无法直接连接。请先结束正在运行的任务，再重启 Codex 应用主题。",
+                                                 "This Codex process cannot connect directly. Finish active tasks before restarting Codex to apply the theme."))
+                    } else if let host = status.host {
+                        try await startCodex(host: host, installation: installation)
+                        runtime = await waitForRuntime(installation, version: nil, dialog: dialog, timeout: .seconds(15))
+                        confirmedRuntime = true
+                    }
+                case .restartCodex:
+                    guard let app = restartTarget else { break }
+                    restartTarget = nil
+                    dialog.report(copy("正在重启 Codex 并连接 Prism…", "Restarting Codex and connecting Prism…"), progress: .working)
+                    try await CodexLaunchRecovery.reopen(app, installation: installation)
+                    runtime = await waitForRuntime(installation, version: nil, dialog: dialog, timeout: .seconds(15))
+                    confirmedRuntime = true
+                case .cancelRestart:
+                    restartTarget = nil
+                    dialog.report(copy("已取消重新连接。", "Reconnect canceled."), progress: .idle)
                 case .confirmRemoval:
                     confirmingUninstall = true
                     dialog.report(copy("等待确认卸载。", "Waiting for uninstall confirmation."), progress: .idle,
@@ -150,6 +191,8 @@ enum CodexMaintenance {
                             nextStep = copy("可获取新版安装包。", "Get the newer installer to update.")
                         } else if status.registered && runningBehind {
                             nextStep = copy("请先点击「应用升级」。", "Apply the installed upgrade first.")
+                        } else if status.registered && status.running && runtime == nil {
+                            nextStep = copy("请先点击「重新连接」。", "Connect to Codex first.")
                         } else if !fromInstalledApp {
                             nextStep = copy("点击「打开 Prism」可进入本机维护窗口升级。",
                                         "Open the installed Prism app to upgrade.")
@@ -221,7 +264,7 @@ enum CodexMaintenance {
                 }
             }
             switch action {
-            case .check, .confirmRemoval, .cancelRemoval: break
+            case .check, .confirmRemoval, .cancelRemoval, .cancelRestart: break
             default:
                 status = Status(installation, directory: installDirectory)
                 if !confirmedRuntime { runtime = await runningPrismVersion(installation) }
@@ -229,21 +272,26 @@ enum CodexMaintenance {
         }
     }
 
-    private static func waitForRuntime(_ installation: Installation, version: CodexUpdateVersion,
-                                       dialog: MaintenanceWindow) async -> CodexUpdateVersion? {
+    private static func waitForRuntime(_ installation: Installation, version: CodexUpdateVersion?,
+                                       dialog: MaintenanceWindow, timeout: Duration = .seconds(5)) async -> CodexUpdateVersion? {
         dialog.report(copy("正在确认 Codex 中的 Prism 版本…", "Confirming the Prism version in Codex…"), progress: .working)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + timeout
         var observed: CodexUpdateVersion?
         repeat {
             observed = await runningPrismVersion(installation)
-            if let current = observed, current >= version {
+            if let current = observed, version.map({ current >= $0 }) ?? true {
                 dialog.report(copy("Codex 已应用 Prism \(current.text)。", "Codex is running Prism \(current.text)."), progress: .complete)
                 return current
             }
             try? await Task.sleep(for: .milliseconds(350))
         } while ContinuousClock.now < deadline
-        dialog.report(copy("本机版本 \(version.text) 已就绪。等待 Codex 加载，可重新打开维护窗口查看。",
-                           "Version \(version.text) is ready locally. Reopen maintenance to check when Codex has loaded it."), progress: .idle)
+        if let version {
+            dialog.report(copy("本机版本 \(version.text) 已就绪。等待 Codex 加载，可重新打开维护窗口查看。",
+                               "Version \(version.text) is ready locally. Reopen maintenance to check when Codex has loaded it."), progress: .idle)
+        } else {
+            dialog.report(copy("尚未连接到 Codex 中的 Prism，可以点击「重新连接」重试。",
+                               "Prism is still disconnected. Choose Reconnect to try again."), progress: .idle)
+        }
         return observed
     }
 
@@ -278,6 +326,7 @@ private extension RendererConnection {
 private final class MaintenanceWindow: NSObject, NSWindowDelegate {
     enum Action: Int {
         case close, install, openPrism, openCodex, check, download, reload, confirmRemoval, cancelRemoval, remove, purge
+        case reconnect, restartCodex, cancelRestart
     }
 
     enum Progress { case idle, working, complete }

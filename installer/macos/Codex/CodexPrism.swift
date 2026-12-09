@@ -713,6 +713,7 @@ private struct CodexPrism {
                 await runCommand()
                 exit(0)
             }
+            if CommandLine.arguments.dropFirst().first == "--watch" { runCodexWatcherLoop() }
             dispatchMain()
         }
     }
@@ -731,6 +732,7 @@ private struct CodexPrism {
                 let updates = installation.flatMap { try? updateController(for: $0) }
                 let watcher = Watcher(profile: profile, codexHome: codexHome, updates: updates)
                 let (wakeups, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                let launches = Task { await launchRecovery?.observeLaunches() }
                 let discovery = Task { await watcher.observeNewPages(wake) }
                 let polling = Task {
                     while !Task.isCancelled {
@@ -738,7 +740,7 @@ private struct CodexPrism {
                         try? await Task.sleep(for: .milliseconds(300))
                     }
                 }
-                defer { discovery.cancel(); polling.cancel(); wake.finish() }
+                defer { launches.cancel(); discovery.cancel(); polling.cancel(); wake.finish() }
                 let clock = ContinuousClock()
                 var nextRefresh = clock.now
                 for await _ in wakeups {

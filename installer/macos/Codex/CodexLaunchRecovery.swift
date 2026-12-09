@@ -51,7 +51,7 @@ final class CodexLaunchRecovery {
             .compactMap { $0.flatMap(TimeInterval.init) }.max().map(Date.init(timeIntervalSince1970:))
             ?? Self.legacyHandoff(for: installation, watcherStarted: watcherStartedAt)
         seen = Set(Self.apps.compactMap { app in
-            if let launch = app.launchDate, isUpdateLaunch(launch) { return nil }
+            if isCold(app) { return nil }
             return app.processIdentifier
         })
     }
@@ -64,22 +64,29 @@ final class CodexLaunchRecovery {
         policy.confirmRenderer()
     }
 
+    func observeLaunches() async {
+        for await _ in NSWorkspace.shared.notificationCenter.notifications(named: NSWorkspace.didLaunchApplicationNotification) {
+            check()
+        }
+    }
+
     func check() {
         let apps = Self.apps
-        let previous = seen
-        seen = Set(apps.map(\.processIdentifier))
-        guard !isRecovering, apps.contains(where: { !previous.contains($0.processIdentifier) }),
+        seen.formIntersection(apps.map(\.processIdentifier))
+        guard !isRecovering, apps.contains(where: { !seen.contains($0.processIdentifier) }),
               let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID) else { return }
-        let matching = apps.filter { $0.bundleURL?.resolvingSymlinksInPath() == host.resolvingSymlinksInPath() }
-        let candidates = matching.filter { app in
-            let args = Self.arguments(for: app.processIdentifier)
-            return args.map(belongsToProfile) ?? true
+        let candidates = Self.profileApps(in: apps, host: host, installation: installation)
+        guard candidates.count == 1, let (app, arguments) = candidates.first,
+              !seen.contains(app.processIdentifier), !app.isTerminated, app.launchDate != nil else { return }
+        guard isCold(app) else {
+            seen.insert(app.processIdentifier)
+            return
         }
-        guard candidates.count == 1, let app = candidates.first,
-              !previous.contains(app.processIdentifier),
-              isCold(app),
-              let args = Self.arguments(for: app.processIdentifier),
-              isBare(args), !app.isTerminated else { return }
+        guard let arguments else { return } // The process may not be ready during the first scan.
+        guard isBare(arguments) else {
+            seen.insert(app.processIdentifier)
+            return
+        }
 
         isRecovering = true
         Task {
@@ -89,8 +96,7 @@ final class CodexLaunchRecovery {
                     try await recover(app, host: host)
                 }
             } catch is LauncherDeployment.InstallationBusy {
-                // Recheck while the app is still cold if an updater already holds the lock.
-                seen.remove(app.processIdentifier)
+                // Leave the launch eligible while the updater holds the lock.
             } catch {
                 fputs("Could not reopen Codex with Prism enabled.\n", stderr)
             }
@@ -135,33 +141,83 @@ final class CodexLaunchRecovery {
     }
 
     private func recover(_ app: NSRunningApplication, host: URL) async throws {
-        guard isCold(app), !app.isTerminated, policy.recordAttempt(at: clock.now), app.terminate() else { return }
-        let deadline = clock.now.advanced(by: .seconds(8))
-        while !app.isTerminated, clock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(100))
-            guard !Task.isCancelled else { return }
-        }
-        guard app.isTerminated,
-              !Self.apps.contains(where: { other in
-                  Self.arguments(for: other.processIdentifier).map(belongsToProfile) ?? true
-              }) else { return }
+        var attempt = policy
+        guard isCold(app), !app.isTerminated, attempt.recordAttempt(at: clock.now), app.terminate() else { return }
+        policy = attempt
+        seen.insert(app.processIdentifier)
+        guard await Self.waitForExit(app),
+              Self.profileApps(in: Self.apps, host: host, installation: installation).isEmpty else { return }
         try await startCodex(host: host, installation: installation)
     }
 
-    private var isStandard: Bool { installation.label == Installation.standard.label }
+    private static func waitForExit(_ app: NSRunningApplication) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !app.isTerminated, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(100)) }
+            catch { return false }
+        }
+        return app.isTerminated
+    }
 
-    private func belongsToProfile(_ arguments: [String]) -> Bool {
+    static func hostForReconnect(_ installation: Installation) throws -> NSRunningApplication? {
+        guard let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID) else {
+            throw reconnectError("Codex could not be found.")
+        }
+        let candidates = profileApps(in: apps, host: host, installation: installation)
+        guard candidates.count <= 1, candidates.allSatisfy({ $0.1 != nil }) else {
+            throw reconnectError("Could not identify one Codex window to restart. Close Codex and open it from Prism.")
+        }
+        return candidates.first?.0
+    }
+
+    static func reopen(_ app: NSRunningApplication, installation: Installation) async throws {
+        try await LauncherDeployment.withInstallationLock(at: installation.lock) {
+            if let current = try hostForReconnect(installation), current.processIdentifier != app.processIdentifier {
+                throw reconnectError("The Codex process changed. Check its connection and try again.")
+            }
+            guard let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID) else {
+                throw reconnectError("Codex could not be found.")
+            }
+            if !app.isTerminated {
+                guard app.terminate(), await waitForExit(app) else {
+                    throw reconnectError("Codex did not quit. Finish any active tasks and try again.")
+                }
+            }
+            guard try hostForReconnect(installation) == nil else {
+                throw reconnectError("Codex started again. Check its connection and try again.")
+            }
+            try await startCodex(host: host, installation: installation)
+        }
+    }
+
+    private static func reconnectError(_ message: String) -> NSError {
+        NSError(domain: service, code: 5, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    private static func profileApps(in apps: [NSRunningApplication], host: URL, installation: Installation)
+        -> [(NSRunningApplication, [String]?)] {
+        let host = host.resolvingSymlinksInPath()
+        return apps.compactMap { app in
+            guard app.bundleURL?.resolvingSymlinksInPath() == host else { return nil }
+            let arguments = arguments(for: app.processIdentifier)
+            if let arguments, !belongsToProfile(arguments, installation: installation) { return nil }
+            return (app, arguments)
+        }
+    }
+
+    private static func belongsToProfile(_ arguments: [String], installation: Installation) -> Bool {
         let prefix = "--user-data-dir="
         if let profile = arguments.first(where: { $0.hasPrefix(prefix) }) {
             let directory = URL(fileURLWithPath: String(profile.dropFirst(prefix.count)), isDirectory: true)
             return directory.resolvingSymlinksInPath() == installation.profile.resolvingSymlinksInPath()
         }
-        return isStandard
+        return installation.label == Installation.standard.label
     }
 
     private func isBare(_ arguments: [String]) -> Bool {
-        if isStandard { return arguments.isEmpty }
-        return arguments.count == 1 && arguments[0].hasPrefix("--user-data-dir=") && belongsToProfile(arguments)
+        if installation.label == Installation.standard.label { return arguments.isEmpty }
+        return arguments.count == 1 && arguments[0].hasPrefix("--user-data-dir=")
+            && Self.belongsToProfile(arguments, installation: installation)
     }
 
     // Read only the explicit argument vector. The environment follows it in the kernel buffer.
@@ -186,6 +242,13 @@ final class CodexLaunchRecovery {
         }
         return Array(arguments.dropFirst())
     }
+}
+
+@MainActor
+func runCodexWatcherLoop() {
+    // AppKit needs the main run loop for launch notifications and exit state updates.
+    RunLoop.main.add(NSMachPort(), forMode: .common)
+    RunLoop.main.run()
 }
 
 @MainActor
