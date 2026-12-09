@@ -3049,11 +3049,25 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         pointerEvents: getComputedStyle(layer).pointerEvents, decorative: layer.getAttribute('aria-hidden') };
     })()`);
     assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, accumulation: false, dust: true, pointerEvents: 'none', decorative: 'true' });
+    const fallingSnow = await evaluate(`(() => {
+      const layer = ${snow};
+      const flakes = [...layer.querySelectorAll('[data-weather-flake]')];
+      const animation = layer.getAnimations({subtree:true}).find(item => item.animationName === 'prism-weather-snow');
+      return {
+        count: flakes.length,
+        sizes: new Set(flakes.map(flake => flake.style.getPropertyValue('--distance'))).size,
+        periods: new Set(flakes.map(flake => flake.style.getPropertyValue('--period'))).size,
+        directions: new Set(flakes.map(flake => Math.sign(parseFloat(flake.style.getPropertyValue('--snow-sway'))))).size,
+        pathPoints: animation?.effect.getKeyframes().filter(frame => frame.transform).length,
+      };
+    })()`);
+    assert.deepEqual(fallingSnow, { count: 16, sizes: 7, periods: 16, directions: 2, pathPoints: 5 },
+      'composer flakes drift independently with varied sizes and fall times');
     await evaluate('window.dispatchEvent(new Event("blur"))');
-    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').animationName`), 'none', 'falling snow pauses on blur');
+    assert.equal(await evaluate(`${snow}.getAnimations({subtree:true}).length`), 0, 'falling snow pauses on blur');
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    assert.equal(await evaluate(`getComputedStyle(${snow}, '::after').display`), 'none', 'falling snow respects reduced motion');
+    assert.equal(await evaluate(`${snow}.getAnimations({subtree:true}).length`), 0, 'falling snow respects reduced motion');
     await send('Emulation.setEmulatedMedia', { features: [] });
     await closeSettings();
     await evaluate(`(() => {

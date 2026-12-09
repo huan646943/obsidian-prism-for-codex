@@ -33,6 +33,7 @@
     [data-prism-winter] {
       position: absolute; z-index: 8; overflow: hidden; pointer-events: none;
       --snow-color: #e7f5ff; --snow-shadow: #7099c6;
+      --snow-from-y: -${height}px; --snow-to-y: -4px;
       --rain-color: #a5cbe5; --rain-glint: #e3f6ff; --firefly-color: #ffd680;
     }
     html[data-ag-cs-theme="light"] [data-prism-winter] {
@@ -53,6 +54,7 @@
       inset: 0; z-index: -1; contain: strict; border-radius: inherit; container-type: size;
       --rain-from-x: 48px; --rain-from-y: calc(-100cqh - 24px);
       --snow-color: #f5fbff; --rain-color: #badff6; --rain-glint: #f1fbff; --firefly-color: #ffe29d;
+      --snow-from-y: calc(-100cqh - 5px); --snow-to-y: 4px;
     }
     html[data-ag-cs-theme="light"] [data-weather-background] {
       --snow-color: #497ba8; --rain-color: #32698f; --rain-glint: #7caed0; --firefly-color: #945608;
@@ -61,32 +63,21 @@
     [data-weather-flake] { position: absolute; left: var(--x); bottom: 0; }
     [data-weather-flake]::before {
       position: absolute; width: var(--distance); height: var(--distance);
-      background: radial-gradient(circle, var(--snow-color) 22%, transparent 72%);
+      background: radial-gradient(circle, var(--snow-color) 24%,
+        color-mix(in srgb, var(--snow-color) 68%, transparent) 45%, transparent 73%);
       animation: prism-weather-snow var(--period) linear var(--delay) infinite;
     }
     @keyframes prism-weather-snow {
-      0% { transform: translate(-16px, calc(-100cqh - 5px)); opacity: 0; }
-      12%, 77% { opacity: var(--intensity); }
-      100% { transform: translate(23px, 4px); opacity: 0; }
+      0% { transform: translate(0, var(--snow-from-y)); opacity: 0; }
+      16%, 76% { opacity: var(--intensity); }
+      25% { transform: translate(var(--snow-sway), calc(var(--snow-from-y) * .75 + var(--snow-to-y) * .25)); }
+      56% { transform: translate(calc(var(--snow-drift) * .5 - var(--snow-sway) * .55),
+        calc(var(--snow-from-y) * .44 + var(--snow-to-y) * .56)); }
+      81% { transform: translate(calc(var(--snow-drift) * .8 + var(--snow-sway) * .45),
+        calc(var(--snow-from-y) * .19 + var(--snow-to-y) * .81)); }
+      100% { transform: translate(var(--snow-drift), var(--snow-to-y)); opacity: 0; }
     }
     [data-prism-winter][hidden] { display: none; }
-    [data-prism-winter="snow"]:not([data-weather-background])::before, [data-prism-winter="snow"]:not([data-weather-background])::after {
-      position: absolute; inset: -92px 0 23px;
-      mask-image: linear-gradient(transparent 40%, #000 71%, #000 94%, transparent);
-      background:
-        radial-gradient(circle at 16px 21px, var(--snow-color) 1px, transparent 1.9px),
-        radial-gradient(circle at 68px 67px, var(--snow-color) 1.2px, transparent 2.1px),
-        radial-gradient(circle at 125px 41px, var(--snow-color) .7px, transparent 1.7px),
-        radial-gradient(circle at 149px 9px, var(--snow-shadow) .6px, transparent 1.6px);
-      background-size: 181px 92px;
-    }
-    [data-prism-winter="snow"]:not([data-weather-background])::after { background-position: 81px 29px; }
-    html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]) [data-prism-winter="snow"]:not([data-weather-background])[data-active]::before {
-      content: ""; animation: prism-winter-fall 5s linear infinite; opacity: .62;
-    }
-    html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]) [data-prism-winter="snow"]:not([data-weather-background])[data-active]::after {
-      content: ""; animation: prism-winter-fall 8s linear -4s infinite; opacity: .34;
-    }
     [data-weather-drop], [data-weather-firefly] { position: absolute; left: var(--x); }
     [data-weather-drop] { bottom: var(--rain-impact-y, var(--rain-floor, 1px)); width: 1px; height: 1px; }
     [data-weather-drop]:first-child, [data-weather-drop]:last-child { --rain-floor: 7px; }
@@ -148,10 +139,6 @@
         radial-gradient(circle at 60% 57%, var(--snow-color) 1.4px, transparent 2.4px),
         radial-gradient(circle at 82% 69%, var(--snow-color) 1px, transparent 2px);
     }
-    @media (prefers-reduced-motion: reduce) {
-      [data-prism-winter][data-active]::before, [data-prism-winter][data-active]::after { display: none; }
-    }
-    @keyframes prism-winter-fall { to { transform: translate(8px, 92px); } }
     @keyframes prism-weather-rain {
       0%, 17% { opacity: 0; transform: translate(var(--rain-from-x, 22px), calc(var(--rain-from-y, -126px) + var(--rain-impact-y, 0px))) skewX(-10deg); }
       29% { opacity: var(--intensity); }
@@ -186,14 +173,33 @@
     [73, 43, 9900, 5720, -16, .67], [81, 35, 8900, 2400, 14, .69],
     [93, 60, 10200, 8190, -19, .8],
   ];
+  function addSnowflakes(layer, background) {
+    const count = background ? 24 : 16;
+    for (let index = 0; index < count; index++) {
+      const flake = document.createElement('span');
+      const size = 2.4 + (index * 13 % 7) * (background ? .54 : .35);
+      const period = background ? 10500 + (index * 1237) % 7500 : 5250 + (index * 733) % 4200;
+      const sway = (index % 2 === 0 ? 1 : -1) * (5 + (index * 11) % (background ? 15 : 9));
+      const drift = (index * 17) % (background ? 41 : 25) - (background ? 20 : 12);
+      const stagger = (index * 17 % 13 - 6) / 8;
+      flake.setAttribute('data-weather-flake', '');
+      flake.style.setProperty('--x', 4 + (index + .5 + stagger) * 92 / count + '%');
+      flake.style.setProperty('--distance', size + 'px');
+      flake.style.setProperty('--period', period + 'ms');
+      flake.style.setProperty('--delay', -(index * 2749 + 1733) % period + 'ms');
+      flake.style.setProperty('--intensity', .48 + (index * 19 % 39) / 100);
+      flake.style.setProperty('--snow-sway', sway + 'px');
+      flake.style.setProperty('--snow-drift', drift + 'px');
+      layer.append(flake);
+    }
+  }
   function addParticles(layer, mode, background) {
     const rain = mode === 'rain';
-    const snow = mode === 'snow';
-    const kind = rain ? 'drop' : snow ? 'flake' : 'firefly';
-    const count = rain ? 18 : snow ? 24 : 15;
+    const kind = rain ? 'drop' : 'firefly';
+    const count = rain ? 18 : 15;
     const positions = background ? Array.from({ length: count }, (_, index) => {
       const period = rain ? 3550 + (index * 389) % 2100 : 6900 + (index * 829) % 6250;
-      const distance = rain ? 19 + (index * 7) % 12 : snow ? 3 + index % 4 : 9 + (index * 23) % 33;
+      const distance = rain ? 19 + (index * 7) % 12 : 9 + (index * 23) % 33;
       return [2 + index * 96 / count + (index * 17 % 4), 9 + (index * 19) % 83,
         period, (index * 1759 + 251) % period, distance, .46 + (index * 17 % 34) / 100];
     }) : rain ? rainDrops : fireflies;
@@ -413,11 +419,14 @@
           window.addEventListener('resize', schedulePosition, options);
           document.addEventListener('scroll', onScroll, { ...options, capture: true, passive: true });
         }
-        if (!background && scene === 'snow') {
-          dust = document.createElement('span');
-          dust.setAttribute('data-snow-dust', '');
-          layer.append(dust);
-          document.addEventListener('input', onInput, { ...options, passive: true });
+        if (scene === 'snow') {
+          addSnowflakes(layer, background);
+          if (!background) {
+            dust = document.createElement('span');
+            dust.setAttribute('data-snow-dust', '');
+            layer.append(dust);
+            document.addEventListener('input', onInput, { ...options, passive: true });
+          }
         } else addParticles(layer, scene, background);
         mount();
       }
