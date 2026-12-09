@@ -330,7 +330,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     'settings-panel.js', 'src/runtime/i18n-ext-beta4.js', 'src/runtime/settings-ext-beta4.js',
     'src/runtime/font-customizer.js', 'smooth-caret.js', 'motion-engine.js', 'src/compat/codex-mascot-roof.cjs',
     'src/compat/codex-typing-effects.cjs', 'src/compat/codex-sidebar-running.cjs', 'src/compat/codex-host-observer.cjs', 'src/compat/codex-context-card.cjs',
-    'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-winter.cjs', 'src/compat/codex-wallpaper.cjs',
+    'vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js', 'src/compat/codex-weather-canvas.cjs', 'src/compat/codex-winter.cjs', 'src/compat/codex-wallpaper.cjs',
     'src/compat/codex-settings-layout.cjs',
   ];
   const style = 'window.__codexPrismStyle = ' + JSON.stringify(css);
@@ -3043,31 +3043,44 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const winterLayer = await evaluate(`(() => {
       const layer = ${snow};
       const host = document.querySelector('main [data-composer-body]');
-      const edge = layer.getBoundingClientRect().bottom - host.getBoundingClientRect().top;
+      const edge = layer.getBoundingClientRect().bottom - host.closest('[data-codex-composer-root]').getBoundingClientRect().top;
       return { edge, outsideClip: layer.parentElement === host.closest('[data-codex-composer-root]'),
-        accumulation: Boolean(layer.querySelector('canvas')), dust: Boolean(layer.querySelector('[data-snow-dust]')),
+        accumulation: Boolean(layer.querySelector('canvas:not([data-weather-canvas])')), dust: Boolean(layer.querySelector('[data-snow-dust]')),
         pointerEvents: getComputedStyle(layer).pointerEvents, decorative: layer.getAttribute('aria-hidden') };
     })()`);
     assert.deepEqual(winterLayer, { edge: 1, outsideClip: true, accumulation: false, dust: true, pointerEvents: 'none', decorative: 'true' });
+    const layerOnRoot = `${snow}.getBoundingClientRect().bottom - document.querySelector('main [data-codex-composer-root]').getBoundingClientRect().top === 1`;
+    const layerBottom = await evaluate(`${snow}.getBoundingClientRect().bottom`);
+    await evaluate(`(() => {
+      const rail = document.createElement('div');
+      rail.id = 'fixture-composer-rail';
+      rail.style.height = '40px';
+      document.querySelector('main [data-codex-composer-root]').prepend(rail);
+    })()`);
+    await waitFor(`${snow}.getBoundingClientRect().bottom <= ${layerBottom - 40} && ${layerOnRoot}`,
+      'composer weather sits on the bar stacked above the composer body');
+    await evaluate(`document.querySelector('#fixture-composer-rail').remove()`);
+    await waitFor(`${snow}.getBoundingClientRect().bottom === ${layerBottom}`, 'removing the bar returns the weather to the composer body');
     const fallingSnow = await evaluate(`(() => {
       const layer = ${snow};
       const flakes = [...layer.querySelectorAll('[data-weather-flake]')];
-      const animation = layer.getAnimations({subtree:true}).find(item => item.animationName === 'prism-weather-snow');
       return {
         count: flakes.length,
         sizes: new Set(flakes.map(flake => flake.style.getPropertyValue('--distance'))).size,
         periods: new Set(flakes.map(flake => flake.style.getPropertyValue('--period'))).size,
         directions: new Set(flakes.map(flake => Math.sign(parseFloat(flake.style.getPropertyValue('--snow-sway'))))).size,
-        pathPoints: animation?.effect.getKeyframes().filter(frame => frame.transform).length,
+        animations: layer.getAnimations({subtree:true}).length,
+        canvas: Boolean(layer.querySelector(':scope > [data-weather-canvas]')?.checkVisibility()),
       };
     })()`);
-    assert.deepEqual(fallingSnow, { count: 16, sizes: 7, periods: 16, directions: 2, pathPoints: 5 },
-      'composer flakes drift independently with varied sizes and fall times');
+    assert.deepEqual(fallingSnow, { count: 16, sizes: 7, periods: 16, directions: 2, animations: 0, canvas: true },
+      'composer flakes drift independently on the worker canvas with varied sizes and fall times');
+    const weatherCanvasShown = `Boolean(${layer}.querySelector(':scope > [data-weather-canvas]')?.checkVisibility())`;
     await evaluate('window.dispatchEvent(new Event("blur"))');
-    assert.equal(await evaluate(`${snow}.getAnimations({subtree:true}).length`), 0, 'falling snow pauses on blur');
+    assert.equal(await evaluate(weatherCanvasShown), false, 'falling snow pauses on blur');
     await evaluate('window.dispatchEvent(new Event("focus"))');
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    assert.equal(await evaluate(`${snow}.getAnimations({subtree:true}).length`), 0, 'falling snow respects reduced motion');
+    assert.equal(await evaluate(weatherCanvasShown), false, 'falling snow respects reduced motion');
     await send('Emulation.setEmulatedMedia', { features: [] });
     await closeSettings();
     await evaluate(`(() => {
@@ -3090,24 +3103,37 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await evaluate(`document.querySelector('#fixture-winter-shift').remove(); fixture.scene('home')`);
     await openSettings();
     await evaluate(interaction);
-    for (const [scene, animations] of [
-      ['rain', ['prism-weather-rain', 'prism-weather-splash']],
-      ['fireflies', ['prism-weather-fireflies']],
-    ]) {
+    const activeAnimations = `${layer}.getAnimations({ subtree: true })`;
+    for (const scene of ['rain', 'fireflies']) {
       await selectWeather(scene);
       await waitFor(`${layer}?.dataset.prismWinter === '${scene}' && !${layer}.hidden`, scene + ' follows the composer');
       assert.equal(await evaluate(`document.querySelectorAll('[data-prism-winter]').length`), 1);
-      assert.equal(await evaluate(`Boolean(${layer}.querySelector('[data-snow-dust], canvas'))`), false);
-      const activeAnimations = `${layer}.getAnimations({ subtree: true })`;
-      assert.deepEqual(await evaluate(`Array.from(new Set(${activeAnimations}.map(animation => animation.animationName))).sort()`), animations);
+      assert.equal(await evaluate(`Boolean(${layer}.querySelector('[data-snow-dust], canvas:not([data-weather-canvas])'))`), false);
+      assert.deepEqual(await evaluate(`[${activeAnimations}.length, ${weatherCanvasShown}]`), [0, true],
+        scene + ' draws on the worker canvas');
       assert.equal(await evaluate(selectedWeather), scene);
+      await evaluate('window.dispatchEvent(new Event("blur"))');
+      assert.equal(await evaluate(weatherCanvasShown), false);
+      await evaluate('window.dispatchEvent(new Event("focus"))');
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      assert.equal(await evaluate(weatherCanvasShown), false);
+      await send('Emulation.setEmulatedMedia', { features: [] });
+    }
+    await evaluate('window.fixtureWeatherWorker = globalThis.__codexPrismWeatherWorker; delete globalThis.__codexPrismWeatherWorker');
+    for (const [scene, animations] of [
+      ['rain', ['prism-weather-rain', 'prism-weather-splash']],
+      ['snow', ['prism-weather-snow']],
+      ['fireflies', ['prism-weather-fireflies']],
+    ]) {
+      await selectWeather(scene);
+      await waitFor(`${layer}?.dataset.prismWinter === '${scene}' && !${layer}.hidden`, scene + ' falls back to CSS');
+      assert.deepEqual(await evaluate(`[Array.from(new Set(${activeAnimations}.map(animation => animation.animationName))).sort(),
+        Boolean(${layer}.querySelector('[data-weather-canvas]'))]`), [animations, false], scene + ' keeps the CSS fallback');
       await evaluate('window.dispatchEvent(new Event("blur"))');
       assert.equal(await evaluate(`${activeAnimations}.length`), 0);
       await evaluate('window.dispatchEvent(new Event("focus"))');
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-      assert.equal(await evaluate(`${activeAnimations}.length`), 0);
-      await send('Emulation.setEmulatedMedia', { features: [] });
     }
+    await evaluate('globalThis.__codexPrismWeatherWorker = window.fixtureWeatherWorker; delete window.fixtureWeatherWorker');
     await evaluate(`(() => {
       const now = Date.now, timeout = window.setTimeout, clear = window.clearTimeout;
       let clock = now(), pending;
@@ -3166,7 +3192,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         return [effect.querySelectorAll(':scope > span').length, getComputedStyle(effect).pointerEvents, bounds.height >= innerHeight - 1,
           effect.getAnimations({subtree:true}).length > 0, Boolean(effect.querySelector('[data-snow-dust]')),
           Boolean(effect.querySelector(':scope > [data-weather-canvas]'))];
-      })()`), [count, 'none', true, scene !== 'rain', false, scene === 'rain'], 'full-background rain draws on a worker canvas');
+      })()`), [count, 'none', true, false, false, true], scene + ' draws the full background on a worker canvas');
       if (scene === 'rain') {
         const composer = "document.querySelector('main [data-composer-body]')";
         const centredRain = `(() => {
@@ -3183,12 +3209,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           const layer = ${background};
           const bounds = layer.getBoundingClientRect();
           const roof = ${composer}.getBoundingClientRect();
+          const top = ${composer}.closest('[data-codex-composer-root]').getBoundingClientRect().top;
           return [...layer.querySelectorAll('[data-weather-drop]')].map(drop => {
             const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
             return {
               expected: x >= roof.left + 16 && x <= roof.right - 16,
               actual: parseFloat(drop.style.getPropertyValue('--rain-impact-y')) || 0,
-              roof: Math.round(bounds.bottom - roof.top)
+              roof: Math.round(bounds.bottom - top)
             };
           });
         })()`;
@@ -3202,6 +3229,18 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           'rain follows composer width without restarting the scene');
         await evaluate(`${composer}.style.removeProperty('width')`);
         await waitFor(impactsMatch, 'restoring the composer width restores the rain impact positions');
+        const roofHeight = `${composer}.closest('[data-codex-composer-root]').getBoundingClientRect().height`;
+        const bodyHeight = await evaluate(roofHeight);
+        await evaluate(`(() => {
+          const rail = document.createElement('div');
+          rail.id = 'fixture-composer-rail';
+          rail.style.height = '40px';
+          ${composer}.closest('[data-codex-composer-root]').prepend(rail);
+        })()`);
+        await waitFor(`${roofHeight} >= ${bodyHeight + 40} && (${impactsMatch}) && ${impacts}.some(drop => drop.actual > 0)`,
+          'rain lands on the bar stacked above the composer body');
+        await evaluate(`document.querySelector('#fixture-composer-rail').remove()`);
+        await waitFor(impactsMatch, 'removing the bar returns the rain to the composer body');
       }
       await evaluate('window.dispatchEvent(new Event("blur"))');
       assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);

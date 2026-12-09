@@ -180,158 +180,6 @@
     [73, 43, 9900, 5720, -16, .67], [81, 35, 8900, 2400, 14, .69],
     [93, 60, 10200, 8190, -19, .8],
   ];
-  // Runs inside a worker; it must not reference anything outside its own body.
-  function rainWorker() {
-    const scale = .7;
-    const frameMs = 1000 / 30;
-    let gl, canvas, texture, vertices, count = 0;
-    let drops = [], width = 0, height = 0, dpr = 1;
-    let frame, last, nextFrame = 0, clock = 0;
-    function program() {
-      const shaders = [
-        [gl.VERTEX_SHADER, `#version 300 es
-          in vec2 position; in vec2 uv; in float opacity;
-          out vec2 point; out float alpha;
-          void main() { gl_Position = vec4(position, 0.0, 1.0); point = uv; alpha = opacity; }`],
-        [gl.FRAGMENT_SHADER, `#version 300 es
-          precision mediump float;
-          uniform sampler2D atlas; in vec2 point; in float alpha; out vec4 color;
-          void main() { color = texture(atlas, point) * alpha; }`],
-      ];
-      const linked = gl.createProgram();
-      for (const [type, source] of shaders) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-        gl.attachShader(linked, shader);
-      }
-      for (const [index, name] of ['position', 'uv', 'opacity'].entries()) gl.bindAttribLocation(linked, index, name);
-      gl.linkProgram(linked);
-      if (!gl.getProgramParameter(linked, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(linked));
-      gl.useProgram(linked);
-    }
-    // Cell 0 is the falling line with its glint, cell 1 the splash; both follow the CSS drop gradients.
-    function atlas({ rain, glint }) {
-      const image = new OffscreenCanvas(64, 96);
-      const context = image.getContext('2d');
-      const radial = (radius, start, color) => {
-        const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radius);
-        gradient.addColorStop(start, color);
-        gradient.addColorStop(1, 'transparent');
-        return gradient;
-      };
-      const spot = (x, y, scaleX, scaleY, radius, start, color) => {
-        context.save();
-        context.translate(x, y);
-        context.scale(scaleX, scaleY);
-        context.fillStyle = radial(radius, start, color);
-        context.fillRect(-radius, -radius, 2 * radius, 2 * radius);
-        context.restore();
-      };
-      const line = context.createLinearGradient(0, 1, 0, 95);
-      line.addColorStop(0, 'transparent');
-      line.addColorStop(.38, rain + '52');
-      line.addColorStop(.72, rain + 'a3');
-      line.addColorStop(.94, rain);
-      line.addColorStop(1, 'transparent');
-      context.beginPath();
-      context.ellipse(16, 48, 15, 47, 0, 0, Math.PI * 2);
-      context.fillStyle = line;
-      context.fill();
-      spot(16, 85, 10, 8, 1, .25, glint);
-      for (const [x, y, radius] of [[36, 35, 2.2], [43, 9, 2.3], [54, 26, 2.2], [60, 46, 2.1]]) {
-        spot(x, y, 1, 2.7, radius, 0, rain);
-      }
-      spot(48, 86, 11, 8, 1, 0, rain);
-      if (texture) gl.deleteTexture(texture);
-      texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    }
-    function quad(x, y, w, h, cell, opacity, skew = 0) {
-      const left = 2 * x / width - 1, right = 2 * (x + w) / width - 1;
-      const top = 1 - 2 * y / height, bottom = 1 - 2 * (y + h) / height;
-      const u0 = (cell * 32 + .5) / 64, u1 = ((cell + 1) * 32 - .5) / 64;
-      const shift = 2 * skew / width;
-      vertices.set([
-        left + shift, top, u0, 0, opacity, left, bottom, u0, 1, opacity, right + shift, top, u1, 0, opacity,
-        right + shift, top, u1, 0, opacity, left, bottom, u0, 1, opacity, right, bottom, u1, 1, opacity,
-      ], count);
-      count += 30;
-    }
-    function render() {
-      if (!texture || !vertices || width < 1 || height < 1) return;
-      count = 0;
-      // Drops fall at half the CSS speed so 30 fps stays smooth; splashes keep their CSS duration.
-      for (const drop of drops) {
-        const t = ((clock + drop.phase) % (drop.period * 1.5)) / drop.period;
-        const floor = height - drop.impact;
-        if (t > .17 && t < 1.18) {
-          const fall = 1 - Math.min(1, t - .17);
-          quad(drop.x + 48 * fall, floor - drop.size - (height + 24 - drop.impact) * fall, 2, drop.size, 0,
-            drop.intensity * Math.min(1, (t - .17) / .24), drop.size * .176);
-        }
-        if (t > 1.17 && t < 1.37) {
-          const k = (t - 1.17) / .2;
-          const w = 22 * (.1 + .95 * k), h = 11 * (.2 + .58 * Math.sin(k * Math.PI));
-          quad(drop.x - w / 2, floor - h - 1, w, h, 1, drop.intensity * (t < 1.2 ? (t - 1.17) / .03 : (1.37 - t) / .17));
-        }
-      }
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, count);
-      gl.drawArrays(gl.TRIANGLES, 0, count / 5);
-    }
-    function tick(time) {
-      frame = requestAnimationFrame(tick);
-      if (time < nextFrame - 1) return;
-      nextFrame = time + frameMs - (nextFrame ? Math.min(2, Math.max(0, time - nextFrame)) : 0);
-      clock += Math.min(100, time - (last ?? time));
-      last = time;
-      render();
-    }
-    function resize() {
-      canvas.width = Math.max(1, Math.round(width * dpr * scale));
-      canvas.height = Math.max(1, Math.round(height * dpr * scale));
-      gl.viewport(0, 0, canvas.width, canvas.height);
-    }
-    self.onmessage = ({ data }) => {
-      try {
-        if (data.canvas) {
-          canvas = data.canvas;
-          gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
-          if (!gl) throw Error('WebGL2 is unavailable.');
-          program();
-          gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-          for (const [index, size, offset] of [[0, 2, 0], [1, 2, 8], [2, 1, 16]]) {
-            gl.enableVertexAttribArray(index);
-            gl.vertexAttribPointer(index, size, gl.FLOAT, false, 20, offset);
-          }
-          gl.clearColor(0, 0, 0, 0);
-          gl.enable(gl.BLEND);
-          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        }
-        if (data.colors) atlas(data.colors);
-        if (data.drops) {
-          ({ drops, width, height, dpr } = data);
-          vertices = new Float32Array(drops.length * 60);
-          gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, gl.DYNAMIC_DRAW);
-          resize();
-        }
-        if (data.active === true && frame === undefined) frame = requestAnimationFrame(tick);
-        if (data.active === false && frame !== undefined) {
-          cancelAnimationFrame(frame);
-          frame = last = undefined;
-        }
-        if (frame === undefined) render();
-      } catch (error) {
-        postMessage({ error: String(error?.message ?? error) });
-      }
-    };
-  }
   function addSnowflakes(layer, background) {
     const count = background ? 24 : 16;
     for (let index = 0; index < count; index++) {
@@ -385,35 +233,38 @@
       let sceneControl, scopeControl;
       let lastDust = -Infinity;
       let idle = false;
-      let rainCanvas;
+      let weatherCanvas;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
       function syncMotion(active = !document.hidden && document.hasFocus()) {
         layer?.toggleAttribute('data-active', active);
         layer?.toggleAttribute('data-idle', idle);
         if (!active) animation?.cancel();
-        syncRainCanvas();
+        syncCanvas();
       }
 
-      function syncRainCanvas() {
-        if (!rainCanvas || !layer.isConnected) return;
+      function syncCanvas() {
+        if (!weatherCanvas || !layer.isConnected) return;
         const style = getComputedStyle(layer);
-        const colors = { rain: style.getPropertyValue('--rain-color').trim(), glint: style.getPropertyValue('--rain-glint').trim() };
-        const tint = colors.rain + colors.glint;
-        if (tint !== rainCanvas.tint) {
-          rainCanvas.tint = tint;
-          rainCanvas.worker.postMessage({ colors });
+        const colors = { background: scope === 'background' };
+        for (const name of ['rain', 'glint', 'snow', 'firefly']) {
+          colors[name] = style.getPropertyValue(name === 'glint' ? '--rain-glint' : `--${name}-color`).trim();
+        }
+        const tint = JSON.stringify(colors);
+        if (tint !== weatherCanvas.tint) {
+          weatherCanvas.tint = tint;
+          weatherCanvas.worker.postMessage({ colors });
         }
         const active = layer.hasAttribute('data-active') && !idle && !reducedMotion.matches &&
           !document.documentElement.matches(stillMotion) && layer.checkVisibility();
-        if (active !== rainCanvas.active) {
-          rainCanvas.active = active;
-          rainCanvas.worker.postMessage({ active });
+        if (active !== weatherCanvas.active) {
+          weatherCanvas.active = active;
+          weatherCanvas.worker.postMessage({ active });
         }
       }
 
-      function startRainCanvas() {
-        const source = URL.createObjectURL(new Blob([`(${rainWorker})()`], { type: 'text/javascript' }));
+      function startCanvas() {
+        const source = URL.createObjectURL(new Blob([`(${globalThis.__codexPrismWeatherWorker})()`], { type: 'text/javascript' }));
         let worker;
         try {
           worker = new Worker(source);
@@ -424,10 +275,10 @@
         }
         const canvas = document.createElement('canvas');
         canvas.setAttribute('data-weather-canvas', '');
-        const watcher = new MutationObserver(syncRainCanvas);
-        rainCanvas = { worker, canvas, watcher };
-        worker.onmessage = ({ data }) => { if (data.error) stopRainCanvas(); };
-        worker.onerror = stopRainCanvas;
+        const watcher = new MutationObserver(syncCanvas);
+        weatherCanvas = { worker, canvas, watcher };
+        worker.onmessage = ({ data }) => { if (data.error) stopCanvas(); };
+        worker.onerror = stopCanvas;
         layer.setAttribute('data-weather-gl', '');
         layer.prepend(canvas);
         const offscreen = canvas.transferControlToOffscreen();
@@ -438,17 +289,35 @@
         watcher.observe(document.body, {
           attributes: true, attributeFilter: ['data-has-browser-hole', 'data-has-drawer-browser-hole'],
         });
-        reducedMotion.addEventListener('change', syncRainCanvas, { signal: events.signal });
+        reducedMotion.addEventListener('change', syncCanvas, { signal: events.signal });
       }
 
-      // Falls back to the CSS drops when the worker cannot render.
-      function stopRainCanvas() {
-        if (!rainCanvas) return;
-        rainCanvas.worker.terminate();
-        rainCanvas.watcher.disconnect();
-        rainCanvas.canvas.remove();
+      // Falls back to the CSS particles when the worker cannot render.
+      function stopCanvas() {
+        if (!weatherCanvas) return;
+        weatherCanvas.worker.terminate();
+        weatherCanvas.watcher.disconnect();
+        weatherCanvas.canvas.remove();
         layer?.removeAttribute('data-weather-gl');
-        rainCanvas = undefined;
+        weatherCanvas = undefined;
+      }
+
+      function postParticles(width, height) {
+        if (!weatherCanvas) return;
+        const nodes = layer.querySelectorAll('[data-weather-drop], [data-weather-flake], [data-weather-firefly]');
+        const particles = Array.from(nodes, (node, index) => {
+          const value = name => parseFloat(node.style.getPropertyValue(name)) || 0;
+          // Matches the CSS floor: the outer drops land 7px up, the rest 1px.
+          const floor = index === 0 || index === nodes.length - 1 ? 7 : 1;
+          return [width * value('--x') / 100, height * value('--y') / 100, value('--period'), -value('--delay'),
+            value('--distance'), value('--intensity'), value('--rain-impact-y') || floor,
+            value('--snow-sway'), value('--snow-drift')];
+        });
+        const message = { scene, background: scope === 'background', width, height, dpr: devicePixelRatio, particles };
+        const key = JSON.stringify(message);
+        if (key === weatherCanvas.key) return;
+        weatherCanvas.key = key;
+        weatherCanvas.worker.postMessage(message);
       }
 
       function positionRainColumns(bounds) {
@@ -485,8 +354,10 @@
       function positionRainImpacts(bounds) {
         positionRainColumns(bounds);
         const composer = host?.isConnected ? host.getBoundingClientRect() : null;
-        const impact = composer && composer.top > bounds.top && composer.top < bounds.bottom &&
-          composer.height > 1 ? Math.round(bounds.bottom - composer.top) : 0;
+        // The root also covers the opaque bar that home stacks above the composer body.
+        const top = composer && (host.closest('[data-codex-composer-root]') ?? host).getBoundingClientRect().top;
+        const impact = composer && top > bounds.top && top < bounds.bottom &&
+          composer.height > 1 ? Math.round(bounds.bottom - top) : 0;
         const drops = layer.querySelectorAll('[data-weather-drop]');
         for (const drop of drops) {
           const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
@@ -497,16 +368,6 @@
             else drop.style.removeProperty('--rain-impact-y');
           }
         }
-        rainCanvas?.worker.postMessage({
-          width: bounds.width, height: bounds.height, dpr: devicePixelRatio,
-          drops: Array.from(drops, drop => {
-            const value = name => parseFloat(drop.style.getPropertyValue(name));
-            return {
-              x: bounds.width * value('--x') / 100, impact: parseFloat(getComputedStyle(drop).bottom),
-              period: value('--period'), phase: -value('--delay'), size: value('--distance'), intensity: value('--intensity'),
-            };
-          }),
-        });
       }
       function observeBackground() {
         if (!observer || scope !== 'background') return;
@@ -516,8 +377,9 @@
         if (scene === 'rain' && surface?.isConnected) observer.observe(surface);
         if (scene === 'rain' && host?.isConnected) {
           observer.observe(host);
-          const footer = host.closest('[data-thread-scroll-footer]');
-          if (footer) observer.observe(footer);
+          for (const outer of [host.closest('[data-codex-composer-root]'), host.closest('[data-thread-scroll-footer]')]) {
+            if (outer) observer.observe(outer);
+          }
         }
         schedulePosition();
       }
@@ -528,21 +390,27 @@
           const bounds = layer.getBoundingClientRect();
           layer.style.setProperty('--weather-height', bounds.height + 'px');
           if (scene === 'rain') positionRainImpacts(bounds);
+          postParticles(bounds.width, bounds.height);
           return;
         }
         if (!host?.isConnected || !layer) return;
         const rect = host.getBoundingClientRect();
+        const top = (host.closest('[data-codex-composer-root]') ?? host).getBoundingClientRect().top;
         const left = Math.max(0, rect.left);
         const width = Math.min(innerWidth, rect.right) - left;
-        const visible = width > 1 && rect.height > 1 && rect.top > 6 && rect.top < innerHeight;
-        layer.hidden = !visible;
+        const visible = width > 1 && rect.height > 1 && top > 6 && top < innerHeight;
+        if (layer.hidden === visible) {
+          layer.hidden = !visible;
+          syncCanvas();
+        }
         if (!visible) return;
         const origin = layer.offsetParent;
         if (!origin) return;
         const parent = origin.getBoundingClientRect();
         const x = left - parent.left - origin.clientLeft + origin.scrollLeft;
-        const y = rect.top - height + 1 - parent.top - origin.clientTop + origin.scrollTop;
+        const y = top - height + 1 - parent.top - origin.clientTop + origin.scrollTop;
         Object.assign(layer.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+        postParticles(width, height);
       }
 
       function schedulePosition() {
@@ -621,7 +489,7 @@
           cancelAnimationFrame(dustFrame);
           positionFrame = dustFrame = undefined;
           observer?.disconnect();
-          stopRainCanvas();
+          stopCanvas();
           backgroundMount?.removeAttribute('data-prism-weather-mount');
           layer.remove();
           style.remove();
@@ -645,10 +513,8 @@
         window.addEventListener('focus', () => syncMotion(), options);
         window.addEventListener('blur', () => syncMotion(false), options);
         document.addEventListener('visibilitychange', () => syncMotion(), options);
-        if (background) {
-          if (scene !== 'fireflies') observer = new ResizeObserver(schedulePosition);
-        } else {
-          observer = new ResizeObserver(schedulePosition);
+        observer = new ResizeObserver(schedulePosition);
+        if (!background) {
           window.addEventListener('resize', schedulePosition, options);
           document.addEventListener('scroll', onScroll, { ...options, capture: true, passive: true });
         }
@@ -661,7 +527,7 @@
             document.addEventListener('input', onInput, { ...options, passive: true });
           }
         } else addParticles(layer, scene, background);
-        if (background && scene === 'rain' && typeof OffscreenCanvas === 'function') startRainCanvas();
+        if (typeof OffscreenCanvas === 'function' && typeof globalThis.__codexPrismWeatherWorker === 'function') startCanvas();
         mount();
       }
       function syncControl(control, values, value, hidden = false) {
