@@ -2,15 +2,15 @@
 (() => {
   const scenes = ['off', 'snow', 'rain', 'fireflies'];
   const copy = {
-    en: ['Atmosphere', 'Pauses when the window loses focus.', 'Off', 'Snow', 'Light rain', 'Fireflies'],
-    'zh-CN': ['氛围场景', '窗口失焦时暂停动效。', '关闭', '飘雪', '细雨', '萤火'],
-    'zh-TW': ['氛圍場景', '視窗失去焦點時暫停動效。', '關閉', '飄雪', '細雨', '螢火'],
-    ja: ['雰囲気', 'ウィンドウがフォーカスを失うと一時停止します。', 'オフ', '雪', '小雨', 'ホタル'],
-    ko: ['분위기', '창이 포커스를 잃으면 효과가 일시 중지됩니다.', '끄기', '눈', '가랑비', '반딧불이'],
-    es: ['Ambiente', 'Se pausa cuando la ventana pierde el foco.', 'Desactivado', 'Nieve', 'Lluvia fina', 'Luciérnagas'],
-    fr: ['Ambiance', 'Se met en pause quand la fenêtre perd le focus.', 'Désactivé', 'Neige', 'Pluie fine', 'Lucioles'],
-    de: ['Atmosphäre', 'Pausiert, sobald das Fenster den Fokus verliert.', 'Aus', 'Schnee', 'Leichter Regen', 'Glühwürmchen'],
-    tr: ['Atmosfer', 'Pencere odağını kaybettiğinde duraklar.', 'Kapalı', 'Kar', 'Hafif yağmur', 'Ateş böcekleri'],
+    en: ['Atmosphere', 'Pauses when the window loses focus or sits idle.', 'Off', 'Snow', 'Light rain', 'Fireflies'],
+    'zh-CN': ['氛围场景', '窗口失焦或闲置时暂停动效。', '关闭', '飘雪', '细雨', '萤火'],
+    'zh-TW': ['氛圍場景', '視窗失去焦點或閒置時暫停動效。', '關閉', '飄雪', '細雨', '螢火'],
+    ja: ['雰囲気', 'ウィンドウがフォーカスを失うか放置されると一時停止します。', 'オフ', '雪', '小雨', 'ホタル'],
+    ko: ['분위기', '창이 포커스를 잃거나 유휴 상태이면 효과가 일시 중지됩니다.', '끄기', '눈', '가랑비', '반딧불이'],
+    es: ['Ambiente', 'Se pausa cuando la ventana pierde el foco o queda inactiva.', 'Desactivado', 'Nieve', 'Lluvia fina', 'Luciérnagas'],
+    fr: ['Ambiance', 'Se met en pause quand la fenêtre perd le focus ou reste inactive.', 'Désactivé', 'Neige', 'Pluie fine', 'Lucioles'],
+    de: ['Atmosphäre', 'Pausiert, wenn das Fenster den Fokus verliert oder inaktiv ist.', 'Aus', 'Schnee', 'Leichter Regen', 'Glühwürmchen'],
+    tr: ['Atmosfer', 'Pencere odağını kaybettiğinde veya boşta kaldığında duraklar.', 'Kapalı', 'Kar', 'Hafif yağmur', 'Ateş böcekleri'],
   };
   const scopes = ['composer', 'background'];
   const scopeCopy = {
@@ -25,10 +25,14 @@
     tr: ['Görüntüleme alanı', 'Mesaj kutusunun üstü', 'Tüm arka plan'],
   };
   function scene(config) {
-    const value = config?.weatherScene ?? (config?.winterScene === true ? 'snow' : 'off');
-    return scenes.includes(value) ? value : 'off';
+    if (config && Object.hasOwn(config, 'weatherScene')) {
+      return scenes.includes(config.weatherScene) ? config.weatherScene : 'off';
+    }
+    if (config && Object.hasOwn(config, 'winterScene')) return config.winterScene === true ? 'snow' : 'off';
+    return 'snow';
   }
   const height = 138;
+  const stillMotion = '[data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]';
   const css = `
     [data-prism-winter] {
       position: absolute; z-index: 8; overflow: hidden; pointer-events: none;
@@ -51,11 +55,13 @@
       background-color: transparent !important;
     }
     [data-prism-winter][data-weather-background] {
-      inset: 0; z-index: -1; contain: strict; border-radius: inherit; container-type: size;
-      --rain-from-x: 48px; --rain-from-y: calc(-100cqh - 24px);
+      inset: 0; z-index: -1; contain: strict; border-radius: inherit;
+      --rain-from-x: 48px; --rain-from-y: calc(var(--weather-height, 100vh) * -1 - 24px);
       --snow-color: #f5fbff; --rain-color: #badff6; --rain-glint: #f1fbff; --firefly-color: #ffe29d;
-      --snow-from-y: calc(-100cqh - 5px); --snow-to-y: 4px;
+      --snow-from-y: calc(var(--weather-height, 100vh) * -1 - 5px); --snow-to-y: 4px;
     }
+    [data-prism-winter="snow"][data-weather-background] { transform: translateZ(0); }
+    [data-weather-canvas] { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
     html[data-ag-cs-theme="light"] [data-weather-background] {
       --snow-color: #497ba8; --rain-color: #32698f; --rain-glint: #7caed0; --firefly-color: #945608;
     }
@@ -80,7 +86,7 @@
     [data-prism-winter][hidden] { display: none; }
     [data-weather-drop], [data-weather-firefly] { position: absolute; left: var(--x); }
     [data-weather-drop] { bottom: var(--rain-impact-y, var(--rain-floor, 1px)); width: 1px; height: 1px; }
-    [data-weather-drop]:first-child, [data-weather-drop]:last-child { --rain-floor: 7px; }
+    [data-weather-drop]:first-of-type, [data-weather-drop]:last-of-type { --rain-floor: 7px; }
     [data-weather-drop]::before, [data-weather-drop]::after, [data-weather-firefly]::before {
       position: absolute;
       animation-duration: var(--period);
@@ -126,10 +132,14 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
-          [data-prism-winter][data-active] :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
+          [data-prism-winter][data-active]:not([data-weather-gl]) :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
       html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
-          [data-prism-winter][data-active] [data-weather-drop]::after { content: ""; }
+          [data-prism-winter][data-active]:not([data-weather-gl]) [data-weather-drop]::after { content: ""; }
+      html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
+          [data-prism-winter][data-active] > [data-weather-canvas] { display: block; }
     }
+    [data-prism-winter][data-idle] :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
+    [data-prism-winter][data-idle] [data-weather-drop]::after { animation-play-state: paused; }
     [data-prism-winter] [data-snow-dust] {
       position: absolute; bottom: 10px; left: 9%; width: 56%; height: 36px; opacity: 0;
       background:
@@ -225,11 +235,92 @@
       let rainBand;
       let sceneControl, scopeControl;
       let lastDust = -Infinity;
+      let idle = false;
+      let weatherCanvas;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
       function syncMotion(active = !document.hidden && document.hasFocus()) {
         layer?.toggleAttribute('data-active', active);
+        layer?.toggleAttribute('data-idle', idle);
         if (!active) animation?.cancel();
+        syncCanvas();
+      }
+
+      function syncCanvas() {
+        if (!weatherCanvas || !layer.isConnected) return;
+        const style = getComputedStyle(layer);
+        const colors = { background: scope === 'background' };
+        for (const name of ['rain', 'glint', 'snow', 'firefly']) {
+          colors[name] = style.getPropertyValue(name === 'glint' ? '--rain-glint' : `--${name}-color`).trim();
+        }
+        const tint = JSON.stringify(colors);
+        if (tint !== weatherCanvas.tint) {
+          weatherCanvas.tint = tint;
+          weatherCanvas.worker.postMessage({ colors });
+        }
+        const active = layer.hasAttribute('data-active') && !idle && !reducedMotion.matches &&
+          !document.documentElement.matches(stillMotion) && layer.checkVisibility();
+        if (active !== weatherCanvas.active) {
+          weatherCanvas.active = active;
+          weatherCanvas.worker.postMessage({ active });
+        }
+      }
+
+      function startCanvas() {
+        const source = URL.createObjectURL(new Blob([`(${globalThis.__codexPrismWeatherWorker})()`], { type: 'text/javascript' }));
+        let worker;
+        try {
+          worker = new Worker(source);
+        } catch {
+          return;
+        } finally {
+          URL.revokeObjectURL(source);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('data-weather-canvas', '');
+        const watcher = new MutationObserver(syncCanvas);
+        weatherCanvas = { worker, canvas, watcher };
+        worker.onmessage = ({ data }) => { if (data.error) stopCanvas(); };
+        worker.onerror = stopCanvas;
+        layer.setAttribute('data-weather-gl', '');
+        layer.prepend(canvas);
+        const offscreen = canvas.transferControlToOffscreen();
+        worker.postMessage({ canvas: offscreen }, [offscreen]);
+        watcher.observe(document.documentElement, {
+          attributes: true, attributeFilter: ['data-ag-cs-theme', 'data-ag-cs-motion', 'data-ag-cs-perf-mode'],
+        });
+        watcher.observe(document.body, {
+          attributes: true, attributeFilter: ['data-has-browser-hole', 'data-has-drawer-browser-hole'],
+        });
+        reducedMotion.addEventListener('change', syncCanvas, { signal: events.signal });
+      }
+
+      // Falls back to the CSS particles when the worker cannot render.
+      function stopCanvas() {
+        if (!weatherCanvas) return;
+        weatherCanvas.worker.terminate();
+        weatherCanvas.watcher.disconnect();
+        weatherCanvas.canvas.remove();
+        layer?.removeAttribute('data-weather-gl');
+        weatherCanvas = undefined;
+      }
+
+      function postParticles(width, height) {
+        if (!weatherCanvas) return;
+        const nodes = layer.querySelectorAll('[data-weather-drop], [data-weather-flake], [data-weather-firefly]');
+        const particles = Array.from(nodes, (node, index) => {
+          const value = name => parseFloat(node.style.getPropertyValue(name)) || 0;
+          // Matches the CSS floor: the outer drops land 7px up, the rest 1px.
+          const floor = index === 0 || index === nodes.length - 1 ? 7 : 1;
+          return [width * value('--x') / 100, height * value('--y') / 100, value('--period'), -value('--delay'),
+            value('--distance'), value('--intensity'), value('--rain-impact-y') || floor,
+            value('--snow-sway'), value('--snow-drift')];
+        });
+        const message = { scene, background: scope === 'background', width, height, dpr: devicePixelRatio, particles };
+        const key = JSON.stringify(message);
+        if (key === weatherCanvas.key) return;
+        weatherCanvas.key = key;
+        weatherCanvas.worker.postMessage(message);
       }
 
       function positionRainColumns(bounds) {
@@ -243,12 +334,13 @@
         rainBand = band;
 
         // Two thirds of the drops fall within the middle half of the chat area.
-        const columnCount = layer.children.length;
+        const drops = layer.querySelectorAll('[data-weather-drop]');
+        const columnCount = drops.length;
         const sideCount = columnCount / 6;
         const centreCount = columnCount - sideCount * 2;
         const centreStart = left + (right - left) / 4;
         const centreEnd = right - (right - left) / 4;
-        for (const [index, drop] of Array.from(layer.children).entries()) {
+        for (const [index, drop] of Array.from(drops).entries()) {
           let x;
           if (index < sideCount) {
             x = centreStart * (index + .55) / sideCount;
@@ -262,13 +354,15 @@
           drop.style.setProperty('--x', 100 * x / bounds.width + '%');
         }
       }
-      function positionRainImpacts() {
-        const bounds = layer.getBoundingClientRect();
+      function positionRainImpacts(bounds) {
         positionRainColumns(bounds);
         const composer = host?.isConnected ? host.getBoundingClientRect() : null;
-        const impact = composer && composer.top > bounds.top && composer.top < bounds.bottom &&
-          composer.height > 1 ? Math.round(bounds.bottom - composer.top) : 0;
-        for (const drop of layer.children) {
+        // The root also covers the opaque bar that home stacks above the composer body.
+        const top = composer && (host.closest('[data-codex-composer-root]') ?? host).getBoundingClientRect().top;
+        const impact = composer && top > bounds.top && top < bounds.bottom &&
+          composer.height > 1 ? Math.round(bounds.bottom - top) : 0;
+        const drops = layer.querySelectorAll('[data-weather-drop]');
+        for (const drop of drops) {
           const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
           // Rounded corners leave the outer edge open for drops to reach the window floor.
           const value = impact && x >= composer.left + 16 && x <= composer.right - 16 ? impact + 'px' : '';
@@ -278,38 +372,48 @@
           }
         }
       }
-      function observeRainImpacts() {
+      function observeBackground() {
         if (!observer || scope !== 'background') return;
         observer.disconnect();
         if (!layer?.isConnected) return;
         observer.observe(layer);
-        if (surface?.isConnected) observer.observe(surface);
-        if (host?.isConnected) {
+        if (scene === 'rain' && surface?.isConnected) observer.observe(surface);
+        if (scene === 'rain' && host?.isConnected) {
           observer.observe(host);
-          const footer = host.closest('[data-thread-scroll-footer]');
-          if (footer) observer.observe(footer);
+          for (const outer of [host.closest('[data-codex-composer-root]'), host.closest('[data-thread-scroll-footer]')]) {
+            if (outer) observer.observe(outer);
+          }
         }
         schedulePosition();
       }
       function position() {
         positionFrame = undefined;
         if (scope === 'background') {
-          if (layer?.isConnected) positionRainImpacts();
+          if (!layer?.isConnected) return;
+          const bounds = layer.getBoundingClientRect();
+          layer.style.setProperty('--weather-height', bounds.height + 'px');
+          if (scene === 'rain') positionRainImpacts(bounds);
+          postParticles(bounds.width, bounds.height);
           return;
         }
         if (!host?.isConnected || !layer) return;
         const rect = host.getBoundingClientRect();
+        const top = (host.closest('[data-codex-composer-root]') ?? host).getBoundingClientRect().top;
         const left = Math.max(0, rect.left);
         const width = Math.min(innerWidth, rect.right) - left;
-        const visible = width > 1 && rect.height > 1 && rect.top > 6 && rect.top < innerHeight;
-        layer.hidden = !visible;
+        const visible = width > 1 && rect.height > 1 && top > 6 && top < innerHeight;
+        if (layer.hidden === visible) {
+          layer.hidden = !visible;
+          syncCanvas();
+        }
         if (!visible) return;
         const origin = layer.offsetParent;
         if (!origin) return;
         const parent = origin.getBoundingClientRect();
         const x = left - parent.left - origin.clientLeft + origin.scrollLeft;
-        const y = rect.top - height + 1 - parent.top - origin.clientTop + origin.scrollTop;
+        const y = top - height + 1 - parent.top - origin.clientTop + origin.scrollTop;
         Object.assign(layer.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+        postParticles(width, height);
       }
 
       function schedulePosition() {
@@ -327,8 +431,7 @@
         if (now - lastDust < 140) return;
         dustFrame = requestAnimationFrame(() => {
           dustFrame = undefined;
-          if (!layer?.hasAttribute('data-active') ||
-              document.documentElement.matches('[data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]')) return;
+          if (!layer?.hasAttribute('data-active') || document.documentElement.matches(stillMotion)) return;
           lastDust = now;
           animation?.cancel();
           animation = dust.animate([
@@ -353,7 +456,7 @@
             layer.hidden = false;
             syncMotion();
           } else layer.remove();
-          observeRainImpacts();
+          observeBackground();
           return;
         }
         observer.disconnect();
@@ -389,6 +492,7 @@
           cancelAnimationFrame(dustFrame);
           positionFrame = dustFrame = undefined;
           observer?.disconnect();
+          stopCanvas();
           backgroundMount?.removeAttribute('data-prism-weather-mount');
           layer.remove();
           style.remove();
@@ -412,10 +516,8 @@
         window.addEventListener('focus', () => syncMotion(), options);
         window.addEventListener('blur', () => syncMotion(false), options);
         document.addEventListener('visibilitychange', () => syncMotion(), options);
-        if (background) {
-          if (scene === 'rain') observer = new ResizeObserver(schedulePosition);
-        } else {
-          observer = new ResizeObserver(schedulePosition);
+        observer = new ResizeObserver(schedulePosition);
+        if (!background) {
           window.addEventListener('resize', schedulePosition, options);
           document.addEventListener('scroll', onScroll, { ...options, capture: true, passive: true });
         }
@@ -428,6 +530,7 @@
             document.addEventListener('input', onInput, { ...options, passive: true });
           }
         } else addParticles(layer, scene, background);
+        if (typeof OffscreenCanvas === 'function' && typeof globalThis.__codexPrismWeatherWorker === 'function') startCanvas();
         mount();
       }
       function syncControl(control, values, value, hidden = false) {
@@ -507,8 +610,13 @@
           surface = nextSurface;
           if (scope === 'background') {
             if (surfaceChanged) mount();
-            if (hostChanged || surfaceChanged) observeRainImpacts();
+            if (hostChanged || surfaceChanged) observeBackground();
           } else if (hostChanged) mount();
+        },
+        setIdle(next) {
+          if (idle === next) return;
+          idle = next;
+          if (layer) syncMotion();
         },
         destroy() { configure({ weatherScene: 'off' }); },
       };

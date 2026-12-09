@@ -4,7 +4,7 @@
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'off', weatherScope: 'composer',
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'snow', weatherScope: 'composer',
   };
   const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
   const idleLabels = {
@@ -463,17 +463,18 @@
     function syncIdleTimer() {
       clearTimeout(idleTimer);
       idleTimer = undefined;
-      const active = Boolean(url && config.mediaType === 'video' && !answering && !backgroundTask);
+      const active = (url && config.mediaType === 'video' || config.weatherScene !== 'off') && !answering && !backgroundTask;
       const remaining = idleSince + config.idlePauseMinutes * 60_000 - Date.now();
       const next = active && remaining <= 0;
       if (active && !next) idleTimer = setTimeout(syncIdleTimer, remaining);
       if (idlePaused === next) return;
       idlePaused = next;
+      winter.setIdle(next);
       client.syncVideoPlayback();
     }
 
     function recordActivity(event) {
-      if (!event.isTrusted || !url || config.mediaType !== 'video') return;
+      if (!event.isTrusted) return;
       idleSince = Date.now();
       if (idleTimer === undefined) syncIdleTimer();
     }
