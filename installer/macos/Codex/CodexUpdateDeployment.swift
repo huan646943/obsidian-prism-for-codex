@@ -161,7 +161,6 @@ func migrateWatcher(_ installation: Installation) async throws {
     throw LauncherDeployment.InstallationBusy()
 }
 
-@MainActor
 func applyStagedUpdate(_ installation: Installation, downloaded: (manifest: Data, package: Data)? = nil) throws {
     let startedAt = Date()
     let stage = try installation.updateStage()

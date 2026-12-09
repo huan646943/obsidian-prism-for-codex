@@ -4,7 +4,7 @@ import AppKit
 import Security
 import Darwin
 
-struct Installation {
+struct Installation: Sendable {
     let label: String
     let profile: URL
     let codexHome: URL
@@ -139,23 +139,6 @@ enum LauncherDeployment {
         return failure(chinese
             ? "无法清除 Prism 设置。请打开 Codex 后重试，或选择卸载并保留设置。"
             : "Could not clear Prism settings. Open Codex and retry, or uninstall and keep settings.")
-    }
-
-    @MainActor
-    static func confirmUninstall(chinese: Bool) -> Bool? {
-        let alert = NSAlert()
-        alert.messageText = chinese ? "卸载 Prism for Codex？" : "Uninstall Prism for Codex?"
-        alert.informativeText = chinese
-            ? "将移除 Prism 启动器、后台服务和更新缓存。Codex 的会话和设置会保留。若要一并清除 Prism 的设置和壁纸缓存，请保持通过 Prism 打开的 Codex 窗口运行。"
-            : "This removes the Prism launcher, background service, and update cache. Your Codex chats and settings are kept. To also clear Prism settings and imported wallpaper, leave the Codex window launched through Prism open."
-        alert.addButton(withTitle: chinese ? "卸载并保留 Prism 设置" : "Uninstall and keep Prism settings")
-        alert.addButton(withTitle: chinese ? "卸载并清除 Prism 设置" : "Uninstall and clear Prism settings")
-        alert.addButton(withTitle: chinese ? "取消" : "Cancel").keyEquivalent = "\u{1b}"
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return false
-        case .alertSecondButtonReturn: return true
-        default: return nil
-        }
     }
 
     static func install(from source: URL, in directory: URL, register: (URL) throws -> Void) throws {
