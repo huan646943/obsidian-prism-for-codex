@@ -3003,16 +3003,19 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const layer = "document.querySelector('[data-prism-winter]')";
     const snow = "document.querySelector('[data-prism-winter=snow]')";
     const interaction = "document.querySelector('[data-ag-cs-subtab=interaction]').click()";
-    assert.equal(await evaluate(selectedWeather), 'off', 'weather is off by default');
+    assert.equal(await evaluate(selectedWeather), 'snow', 'weather defaults to snow above the composer');
+    assert.equal(await evaluate(`Boolean(${snow})`), true, 'snow starts enabled for a fresh install');
     assert.equal(await evaluate(`${weather}.closest('[data-ag-cs-group=interaction]') != null && !${weather}.checkVisibility()`),
       true, 'the weather selector belongs to Interaction and is hidden on the Wallpaper tab');
     await evaluate(interaction);
     assert.equal(await evaluate(`${scopeRow}.parentElement === ${weather}`), true, 'the scope control belongs to Atmosphere');
-    assert.equal(await evaluate(`${scopeRow}.checkVisibility()`), false, 'scope is hidden when weather is off');
+    assert.equal(await evaluate(`${scopeRow}.checkVisibility()`), true, 'scope is visible when weather is on');
     assert.equal(await evaluate(`JSON.parse(${scopeRow}.querySelector('[aria-pressed=true]').dataset.agCsVal)`), 'composer');
     assert.equal(await evaluate(`${scopeRow}.querySelector('[role=group]').getAttribute('aria-label')`), '氛围场景 · 显示范围');
     assert.deepEqual(await evaluate(`Array.from(${weather}.querySelectorAll(":scope > .py-2 .ag-cs-seg-btn"), button => button.textContent)`),
       ['关闭', '飘雪', '细雨', '萤火']);
+    await selectWeather('off');
+    await waitFor(`!${snow} && !${scopeRow}.checkVisibility()`, 'turning weather off hides the scene and scope');
     await evaluate(`new Promise((resolve, reject) => {
       const request = indexedDB.open('prism-for-codex.wallpaper', 1);
       request.onerror = () => reject(request.error);

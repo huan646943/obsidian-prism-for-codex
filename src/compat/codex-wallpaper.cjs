@@ -4,7 +4,7 @@
   const storage = 'prism-for-codex.wallpaper';
   const defaults = {
     enabled: false, opacity: 0.48, blurPx: 3, dimOverlay: 0.15, convOverlay: 0.35, fit: 'cover', pauseOnBlur: true,
-    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'off', weatherScope: 'composer',
+    useWallpaperAccent: false, fullWindow: true, idlePauseMinutes: 3, weatherScene: 'snow', weatherScope: 'composer',
   };
   const validIdleMinutes = value => Number.isInteger(value) && value >= 1 && value <= 15;
   const idleLabels = {

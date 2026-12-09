@@ -25,8 +25,11 @@
     tr: ['Görüntüleme alanı', 'Mesaj kutusunun üstü', 'Tüm arka plan'],
   };
   function scene(config) {
-    const value = config?.weatherScene ?? (config?.winterScene === true ? 'snow' : 'off');
-    return scenes.includes(value) ? value : 'off';
+    if (config && Object.hasOwn(config, 'weatherScene')) {
+      return scenes.includes(config.weatherScene) ? config.weatherScene : 'off';
+    }
+    if (config && Object.hasOwn(config, 'winterScene')) return config.winterScene === true ? 'snow' : 'off';
+    return 'snow';
   }
   const height = 138;
   const stillMotion = '[data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]';
