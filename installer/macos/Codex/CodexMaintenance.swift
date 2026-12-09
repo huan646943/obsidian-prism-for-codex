@@ -45,12 +45,15 @@ enum CodexMaintenance {
         var candidate: CodexUpdateSource.Candidate?
         var confirmingUninstall = false
         if let runtime, let installed = status.installedVersion, runtime < installed {
-            dialog.report(copy("本机已安装 \(installed.text)，Codex 仍在运行 \(runtime.text)。请点击「应用升级」。",
-                               "Version \(installed.text) is installed, and Codex is running \(runtime.text). Choose Apply upgrade."),
-                          progress: .idle)
+            let canApply = status.registered && (installerVersion.map { $0 <= installed } ?? true)
+            dialog.report(copy("本机已安装 \(installed.text)，Codex 仍在运行 \(runtime.text)。",
+                               "Version \(installed.text) is installed, and Codex is running \(runtime.text)."),
+                          progress: .idle, hint: canApply
+                            ? copy("点击「应用升级」即可更新，无需退出 Codex。",
+                                   "Choose Apply upgrade to update while Codex stays open.")
+                            : nil)
         } else {
-            dialog.report(copy("本机检查完成。", "Local check complete."), progress: .idle,
-                          hint: copy("选择下方操作以打开 Codex 或维护 Prism。", "Choose an action below to open Codex or maintain Prism."))
+            dialog.report(copy("本机检查完成。", "Local check complete."), progress: .idle)
         }
 
         while true {
@@ -142,21 +145,21 @@ enum CodexMaintenance {
                     candidate = try await CodexUpdateSource().latest(after: checkVersion)
                     if let candidate {
                         let message = copy("发现新版本 \(candidate.version.text)。", "Version \(candidate.version.text) is available.")
-                        let hint: String
+                        let nextStep: String
                         if offlineUpgrade || status.installed == nil {
-                            hint = copy("\(message) 可获取新版安装包。", "\(message) Get the newer installer to update.")
+                            nextStep = copy("可获取新版安装包。", "Get the newer installer to update.")
                         } else if status.registered && runningBehind {
-                            hint = copy("\(message) 请先点击「应用升级」。", "\(message) Apply the installed upgrade first.")
+                            nextStep = copy("请先点击「应用升级」。", "Apply the installed upgrade first.")
                         } else if !fromInstalledApp {
-                            hint = copy("\(message) 点击「打开 Prism」可进入本机维护窗口升级。",
-                                        "\(message) Open the installed Prism app to upgrade.")
+                            nextStep = copy("点击「打开 Prism」可进入本机维护窗口升级。",
+                                        "Open the installed Prism app to upgrade.")
                         } else if !status.registered {
-                            hint = copy("\(message) 请先修复后台服务。", "\(message) Repair the background service first.")
+                            nextStep = copy("请先修复后台服务。", "Repair the background service first.")
                         } else {
-                            hint = copy("\(message) 点击「下载并升级」即可安装。",
-                                        "\(message) Choose Download and upgrade to install it.")
+                            nextStep = copy("点击「下载并升级」即可安装。",
+                                        "Choose Download and upgrade to install it.")
                         }
-                        dialog.report(message, progress: .complete, hint: hint)
+                        dialog.report("\(message) \(nextStep)", progress: .complete)
                     } else if offlineUpgrade {
                         dialog.report(copy("安装包已是最新版本 \(checkVersion.text)。点击「直接升级」即可安装。",
                                            "This installer is up to date (\(checkVersion.text)). Choose Upgrade now to install it."), progress: .complete)
@@ -207,13 +210,12 @@ enum CodexMaintenance {
             } catch {
                 let error = error as NSError
                 if error.domain == "org.prism-for-codex.update", error.localizedDescription == "github-rate-limited" {
-                    dialog.report(copy("检查更新失败。GitHub 请求已达上限。", "Update check failed: GitHub rate limit reached."),
-                                  progress: .idle, hint: copy("GitHub 暂时限制了更新查询。当前版本可以继续使用，请稍后重试。",
-                                                              "GitHub is limiting update checks. You can keep using this version and try again later."))
+                    dialog.report(copy("GitHub 暂时限制了更新查询，请稍后点击「检查更新」重试。",
+                                       "GitHub is limiting update checks. Choose Check for updates to try again later."), progress: .idle)
                 } else if action == .check {
-                    dialog.report(copy("检查更新失败（\(error.localizedDescription)）。", "Update check failed (\(error.localizedDescription))."),
-                                  progress: .idle, hint: copy("暂时无法获取更新信息。请点击「检查更新」重试。",
-                                                              "Could not check for updates. Choose Check for updates to try again."))
+                    dialog.report(copy("暂时无法获取更新信息（\(error.localizedDescription)）。请点击「检查更新」重试。",
+                                       "Could not check for updates (\(error.localizedDescription)). Choose Check for updates to try again."),
+                                  progress: .idle)
                 } else {
                     dialog.report(copy("操作失败（\(error.localizedDescription)）。", "Operation failed (\(error.localizedDescription))."), progress: .idle)
                 }
@@ -280,7 +282,7 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
 
     enum Progress { case idle, working, complete }
 
-    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 470),
+    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 440),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let progress = NSProgressIndicator()
@@ -337,16 +339,13 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
         operations.addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: operations.widthAnchor).isActive = true
 
-        let guidance = Self.section(CodexMaintenance.copy("操作提示", "Next steps"))
         status.font = .systemFont(ofSize: 13)
         status.textColor = .secondaryLabelColor
         status.maximumNumberOfLines = 3
         status.preferredMaxLayoutWidth = 572
-        guidance.addArrangedSubview(status)
-        status.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
-        status.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
+        status.isHidden = true
 
-        for section in [info, operations, guidance, footer] {
+        for section in [info, operations, status, footer] {
             layout.addArrangedSubview(section)
             section.widthAnchor.constraint(equalTo: layout.widthAnchor).isActive = true
         }
@@ -400,7 +399,8 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
     }
 
     func report(_ message: String, progress state: Progress, hint: String? = nil) {
-        status.stringValue = hint ?? message
+        status.stringValue = hint ?? ""
+        status.isHidden = hint == nil
         progress.alphaValue = state == .idle ? 0 : 1
         progress.stopAnimation(nil)
         progress.isIndeterminate = state == .working
