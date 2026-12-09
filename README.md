@@ -4,7 +4,7 @@
 
 **为 macOS 上的 Codex 桌面应用带来 Obsidian Prism 的主题、动效和用量可视化。**
 
-macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.16
+macOS Universal · Apple Silicon / Intel · GPL-3.0-only · v0.2.17
 
 [English](README.en.md) · [版本标签](https://github.com/huan646943/obsidian-prism-for-codex/tags) · [安装与排查](docs/codex-macos.md) · [设置兼容表](docs/codex-settings-parity.md)
 
