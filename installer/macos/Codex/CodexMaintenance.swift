@@ -282,7 +282,7 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
 
     enum Progress { case idle, working, complete }
 
-    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 440),
+    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 409),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let progress = NSProgressIndicator()
@@ -324,15 +324,21 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
 
         let scroll = NSScrollView()
         scroll.borderType = .bezelBorder
+        scroll.scrollerStyle = .overlay
         scroll.hasVerticalScroller = true
+        scroll.verticalScroller?.controlSize = .small
         scroll.autohidesScrollers = true
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
-        log.frame = NSRect(x: 0, y: 0, width: 572, height: 96)
+        let logFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let lineHeight = ceil(log.layoutManager?.defaultLineHeight(for: logFont) ?? logFont.pointSize)
+        let logInset = NSSize(width: 9, height: 4)
+        let logHeight = lineHeight * 6 + logInset.height * 2
+        scroll.heightAnchor.constraint(equalToConstant: logHeight + 2).isActive = true
+        log.frame = NSRect(x: 0, y: 0, width: 572, height: logHeight)
         log.autoresizingMask = [.width]
         log.isVerticallyResizable = true
         log.textContainer?.widthTracksTextView = true
-        log.textContainerInset = NSSize(width: 9, height: 7)
-        log.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        log.textContainerInset = logInset
+        log.font = logFont
         log.isEditable = false
         log.isRichText = false
         scroll.documentView = log
