@@ -3108,6 +3108,35 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       assert.equal(await evaluate(`${activeAnimations}.length`), 0);
       await send('Emulation.setEmulatedMedia', { features: [] });
     }
+    await evaluate(`(() => {
+      const now = Date.now, timeout = window.setTimeout, clear = window.clearTimeout;
+      let clock = now(), pending;
+      Date.now = () => clock;
+      window.setTimeout = (callback, ms, ...args) => {
+        if (callback.name !== 'syncIdleTimer') return timeout(callback, ms, ...args);
+        pending = { callback, at: clock + ms };
+        return -42;
+      };
+      window.clearTimeout = id => { if (id === -42) pending = undefined; else clear(id); };
+      window.weatherClock = {
+        tick(ms) {
+          clock += ms;
+          if (pending?.at <= clock) pending.callback();
+        },
+        restore() {
+          Date.now = now; window.setTimeout = timeout; window.clearTimeout = clear;
+          delete window.weatherClock;
+        },
+      };
+    })()`);
+    await selectWeather('fireflies');
+    await evaluate('weatherClock.tick(181000)');
+    await waitFor(`${layer}?.hasAttribute('data-idle') && ${layer}.getAnimations({ subtree: true }).every(item => item.playState === 'paused')`,
+      'weather freezes in place after the idle pause interval');
+    await key('ArrowLeft', 37);
+    await waitFor(`!${layer}.hasAttribute('data-idle') && ${layer}.getAnimations({ subtree: true }).every(item => item.playState === 'running')`,
+      'real input resumes the frozen weather');
+    await evaluate('weatherClock.restore()');
     const setScope = value => evaluate(`Array.from(${scopeRow}.querySelectorAll('button'))
       .find(button => JSON.parse(button.dataset.agCsVal) === ${JSON.stringify(value)}).click()`);
     assert.equal(await evaluate(`JSON.parse(${scopeRow}.querySelector('[aria-pressed=true]').dataset.agCsVal)`), 'composer');
@@ -3134,9 +3163,10 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       assert.deepEqual(await evaluate(`(() => {
         const effect = ${background};
         const bounds = effect.getBoundingClientRect();
-        return [effect.children.length, getComputedStyle(effect).pointerEvents, bounds.height >= innerHeight - 1,
-          effect.getAnimations({subtree:true}).length > 0, Boolean(effect.querySelector('[data-snow-dust]'))];
-      })()`), [count, 'none', true, true, false]);
+        return [effect.querySelectorAll(':scope > span').length, getComputedStyle(effect).pointerEvents, bounds.height >= innerHeight - 1,
+          effect.getAnimations({subtree:true}).length > 0, Boolean(effect.querySelector('[data-snow-dust]')),
+          Boolean(effect.querySelector(':scope > [data-weather-canvas]'))];
+      })()`), [count, 'none', true, scene !== 'rain', false, scene === 'rain'], 'full-background rain draws on a worker canvas');
       if (scene === 'rain') {
         const composer = "document.querySelector('main [data-composer-body]')";
         const centredRain = `(() => {
@@ -3145,7 +3175,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           const chat = document.querySelector('[data-prism-codex-surface="home"]').getBoundingClientRect();
           const start = chat.left + chat.width / 4;
           const end = chat.right - chat.width / 4;
-          const columns = [...layer.children].map(drop => bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100);
+          const columns = [...layer.querySelectorAll('[data-weather-drop]')].map(drop => bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100);
           return columns.filter(x => x < start).length === 3 && columns.filter(x => x > end).length === 3;
         })()`;
         await waitFor(centredRain, 'twelve rain columns concentrate in the middle of the chat');
@@ -3153,7 +3183,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           const layer = ${background};
           const bounds = layer.getBoundingClientRect();
           const roof = ${composer}.getBoundingClientRect();
-          return [...layer.children].map(drop => {
+          return [...layer.querySelectorAll('[data-weather-drop]')].map(drop => {
             const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
             return {
               expected: x >= roof.left + 16 && x <= roof.right - 16,
@@ -3749,8 +3779,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
         await setScope('background');
         for (const scene of ['snow', 'rain', 'fireflies']) {
           await selectWeather(scene);
-          await waitFor(`${background}?.dataset.prismWinter === '${scene}' &&
-            ${background}.getAnimations({subtree:true}).length > 0`, `${scene} animates in the full background`);
+          await waitFor(`${background}?.dataset.prismWinter === '${scene}' && (${background}.getAnimations({subtree:true}).length > 0 ||
+            Boolean(${background}.querySelector('[data-weather-canvas]')))`, `${scene} animates in the full background`);
           await expectVideoFrames(`wallpaper keeps playing alongside full-background ${scene}`);
           await evaluate("window.dispatchEvent(new Event('blur'))");
           assert.equal(await evaluate(`${background}.getAnimations({subtree:true}).length`), 0);

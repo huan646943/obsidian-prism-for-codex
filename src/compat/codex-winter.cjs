@@ -2,15 +2,15 @@
 (() => {
   const scenes = ['off', 'snow', 'rain', 'fireflies'];
   const copy = {
-    en: ['Atmosphere', 'Pauses when the window loses focus.', 'Off', 'Snow', 'Light rain', 'Fireflies'],
-    'zh-CN': ['氛围场景', '窗口失焦时暂停动效。', '关闭', '飘雪', '细雨', '萤火'],
-    'zh-TW': ['氛圍場景', '視窗失去焦點時暫停動效。', '關閉', '飄雪', '細雨', '螢火'],
-    ja: ['雰囲気', 'ウィンドウがフォーカスを失うと一時停止します。', 'オフ', '雪', '小雨', 'ホタル'],
-    ko: ['분위기', '창이 포커스를 잃으면 효과가 일시 중지됩니다.', '끄기', '눈', '가랑비', '반딧불이'],
-    es: ['Ambiente', 'Se pausa cuando la ventana pierde el foco.', 'Desactivado', 'Nieve', 'Lluvia fina', 'Luciérnagas'],
-    fr: ['Ambiance', 'Se met en pause quand la fenêtre perd le focus.', 'Désactivé', 'Neige', 'Pluie fine', 'Lucioles'],
-    de: ['Atmosphäre', 'Pausiert, sobald das Fenster den Fokus verliert.', 'Aus', 'Schnee', 'Leichter Regen', 'Glühwürmchen'],
-    tr: ['Atmosfer', 'Pencere odağını kaybettiğinde duraklar.', 'Kapalı', 'Kar', 'Hafif yağmur', 'Ateş böcekleri'],
+    en: ['Atmosphere', 'Pauses when the window loses focus or sits idle.', 'Off', 'Snow', 'Light rain', 'Fireflies'],
+    'zh-CN': ['氛围场景', '窗口失焦或闲置时暂停动效。', '关闭', '飘雪', '细雨', '萤火'],
+    'zh-TW': ['氛圍場景', '視窗失去焦點或閒置時暫停動效。', '關閉', '飄雪', '細雨', '螢火'],
+    ja: ['雰囲気', 'ウィンドウがフォーカスを失うか放置されると一時停止します。', 'オフ', '雪', '小雨', 'ホタル'],
+    ko: ['분위기', '창이 포커스를 잃거나 유휴 상태이면 효과가 일시 중지됩니다.', '끄기', '눈', '가랑비', '반딧불이'],
+    es: ['Ambiente', 'Se pausa cuando la ventana pierde el foco o queda inactiva.', 'Desactivado', 'Nieve', 'Lluvia fina', 'Luciérnagas'],
+    fr: ['Ambiance', 'Se met en pause quand la fenêtre perd le focus ou reste inactive.', 'Désactivé', 'Neige', 'Pluie fine', 'Lucioles'],
+    de: ['Atmosphäre', 'Pausiert, wenn das Fenster den Fokus verliert oder inaktiv ist.', 'Aus', 'Schnee', 'Leichter Regen', 'Glühwürmchen'],
+    tr: ['Atmosfer', 'Pencere odağını kaybettiğinde veya boşta kaldığında duraklar.', 'Kapalı', 'Kar', 'Hafif yağmur', 'Ateş böcekleri'],
   };
   const scopes = ['composer', 'background'];
   const scopeCopy = {
@@ -29,6 +29,7 @@
     return scenes.includes(value) ? value : 'off';
   }
   const height = 138;
+  const stillMotion = '[data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]';
   const css = `
     [data-prism-winter] {
       position: absolute; z-index: 8; overflow: hidden; pointer-events: none;
@@ -51,11 +52,13 @@
       background-color: transparent !important;
     }
     [data-prism-winter][data-weather-background] {
-      inset: 0; z-index: -1; contain: strict; border-radius: inherit; container-type: size;
-      --rain-from-x: 48px; --rain-from-y: calc(-100cqh - 24px);
+      inset: 0; z-index: -1; contain: strict; border-radius: inherit;
+      --rain-from-x: 48px; --rain-from-y: calc(var(--weather-height, 100vh) * -1 - 24px);
       --snow-color: #f5fbff; --rain-color: #badff6; --rain-glint: #f1fbff; --firefly-color: #ffe29d;
-      --snow-from-y: calc(-100cqh - 5px); --snow-to-y: 4px;
+      --snow-from-y: calc(var(--weather-height, 100vh) * -1 - 5px); --snow-to-y: 4px;
     }
+    [data-prism-winter="snow"][data-weather-background] { transform: translateZ(0); }
+    [data-weather-canvas] { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
     html[data-ag-cs-theme="light"] [data-weather-background] {
       --snow-color: #497ba8; --rain-color: #32698f; --rain-glint: #7caed0; --firefly-color: #945608;
     }
@@ -80,7 +83,7 @@
     [data-prism-winter][hidden] { display: none; }
     [data-weather-drop], [data-weather-firefly] { position: absolute; left: var(--x); }
     [data-weather-drop] { bottom: var(--rain-impact-y, var(--rain-floor, 1px)); width: 1px; height: 1px; }
-    [data-weather-drop]:first-child, [data-weather-drop]:last-child { --rain-floor: 7px; }
+    [data-weather-drop]:first-of-type, [data-weather-drop]:last-of-type { --rain-floor: 7px; }
     [data-weather-drop]::before, [data-weather-drop]::after, [data-weather-firefly]::before {
       position: absolute;
       animation-duration: var(--period);
@@ -126,10 +129,14 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
-          [data-prism-winter][data-active] :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
+          [data-prism-winter][data-active]:not([data-weather-gl]) :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
       html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
-          [data-prism-winter][data-active] [data-weather-drop]::after { content: ""; }
+          [data-prism-winter][data-active]:not([data-weather-gl]) [data-weather-drop]::after { content: ""; }
+      html:not([data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"])
+          [data-prism-winter][data-active] > [data-weather-canvas] { display: block; }
     }
+    [data-prism-winter][data-idle] :is([data-weather-drop], [data-weather-firefly], [data-weather-flake])::before,
+    [data-prism-winter][data-idle] [data-weather-drop]::after { animation-play-state: paused; }
     [data-prism-winter] [data-snow-dust] {
       position: absolute; bottom: 10px; left: 9%; width: 56%; height: 36px; opacity: 0;
       background:
@@ -173,6 +180,158 @@
     [73, 43, 9900, 5720, -16, .67], [81, 35, 8900, 2400, 14, .69],
     [93, 60, 10200, 8190, -19, .8],
   ];
+  // Runs inside a worker; it must not reference anything outside its own body.
+  function rainWorker() {
+    const scale = .7;
+    const frameMs = 1000 / 30;
+    let gl, canvas, texture, vertices, count = 0;
+    let drops = [], width = 0, height = 0, dpr = 1;
+    let frame, last, nextFrame = 0, clock = 0;
+    function program() {
+      const shaders = [
+        [gl.VERTEX_SHADER, `#version 300 es
+          in vec2 position; in vec2 uv; in float opacity;
+          out vec2 point; out float alpha;
+          void main() { gl_Position = vec4(position, 0.0, 1.0); point = uv; alpha = opacity; }`],
+        [gl.FRAGMENT_SHADER, `#version 300 es
+          precision mediump float;
+          uniform sampler2D atlas; in vec2 point; in float alpha; out vec4 color;
+          void main() { color = texture(atlas, point) * alpha; }`],
+      ];
+      const linked = gl.createProgram();
+      for (const [type, source] of shaders) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(linked, shader);
+      }
+      for (const [index, name] of ['position', 'uv', 'opacity'].entries()) gl.bindAttribLocation(linked, index, name);
+      gl.linkProgram(linked);
+      if (!gl.getProgramParameter(linked, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(linked));
+      gl.useProgram(linked);
+    }
+    // Cell 0 is the falling line with its glint, cell 1 the splash; both follow the CSS drop gradients.
+    function atlas({ rain, glint }) {
+      const image = new OffscreenCanvas(64, 96);
+      const context = image.getContext('2d');
+      const radial = (radius, start, color) => {
+        const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radius);
+        gradient.addColorStop(start, color);
+        gradient.addColorStop(1, 'transparent');
+        return gradient;
+      };
+      const spot = (x, y, scaleX, scaleY, radius, start, color) => {
+        context.save();
+        context.translate(x, y);
+        context.scale(scaleX, scaleY);
+        context.fillStyle = radial(radius, start, color);
+        context.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+        context.restore();
+      };
+      const line = context.createLinearGradient(0, 1, 0, 95);
+      line.addColorStop(0, 'transparent');
+      line.addColorStop(.38, rain + '52');
+      line.addColorStop(.72, rain + 'a3');
+      line.addColorStop(.94, rain);
+      line.addColorStop(1, 'transparent');
+      context.beginPath();
+      context.ellipse(16, 48, 15, 47, 0, 0, Math.PI * 2);
+      context.fillStyle = line;
+      context.fill();
+      spot(16, 85, 10, 8, 1, .25, glint);
+      for (const [x, y, radius] of [[36, 35, 2.2], [43, 9, 2.3], [54, 26, 2.2], [60, 46, 2.1]]) {
+        spot(x, y, 1, 2.7, radius, 0, rain);
+      }
+      spot(48, 86, 11, 8, 1, 0, rain);
+      if (texture) gl.deleteTexture(texture);
+      texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+    function quad(x, y, w, h, cell, opacity, skew = 0) {
+      const left = 2 * x / width - 1, right = 2 * (x + w) / width - 1;
+      const top = 1 - 2 * y / height, bottom = 1 - 2 * (y + h) / height;
+      const u0 = (cell * 32 + .5) / 64, u1 = ((cell + 1) * 32 - .5) / 64;
+      const shift = 2 * skew / width;
+      vertices.set([
+        left + shift, top, u0, 0, opacity, left, bottom, u0, 1, opacity, right + shift, top, u1, 0, opacity,
+        right + shift, top, u1, 0, opacity, left, bottom, u0, 1, opacity, right, bottom, u1, 1, opacity,
+      ], count);
+      count += 30;
+    }
+    function render() {
+      if (!texture || !vertices || width < 1 || height < 1) return;
+      count = 0;
+      // Drops fall at half the CSS speed so 30 fps stays smooth; splashes keep their CSS duration.
+      for (const drop of drops) {
+        const t = ((clock + drop.phase) % (drop.period * 1.5)) / drop.period;
+        const floor = height - drop.impact;
+        if (t > .17 && t < 1.18) {
+          const fall = 1 - Math.min(1, t - .17);
+          quad(drop.x + 48 * fall, floor - drop.size - (height + 24 - drop.impact) * fall, 2, drop.size, 0,
+            drop.intensity * Math.min(1, (t - .17) / .24), drop.size * .176);
+        }
+        if (t > 1.17 && t < 1.37) {
+          const k = (t - 1.17) / .2;
+          const w = 22 * (.1 + .95 * k), h = 11 * (.2 + .58 * Math.sin(k * Math.PI));
+          quad(drop.x - w / 2, floor - h - 1, w, h, 1, drop.intensity * (t < 1.2 ? (t - 1.17) / .03 : (1.37 - t) / .17));
+        }
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, count);
+      gl.drawArrays(gl.TRIANGLES, 0, count / 5);
+    }
+    function tick(time) {
+      frame = requestAnimationFrame(tick);
+      if (time < nextFrame - 1) return;
+      nextFrame = time + frameMs - (nextFrame ? Math.min(2, Math.max(0, time - nextFrame)) : 0);
+      clock += Math.min(100, time - (last ?? time));
+      last = time;
+      render();
+    }
+    function resize() {
+      canvas.width = Math.max(1, Math.round(width * dpr * scale));
+      canvas.height = Math.max(1, Math.round(height * dpr * scale));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    self.onmessage = ({ data }) => {
+      try {
+        if (data.canvas) {
+          canvas = data.canvas;
+          gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
+          if (!gl) throw Error('WebGL2 is unavailable.');
+          program();
+          gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+          for (const [index, size, offset] of [[0, 2, 0], [1, 2, 8], [2, 1, 16]]) {
+            gl.enableVertexAttribArray(index);
+            gl.vertexAttribPointer(index, size, gl.FLOAT, false, 20, offset);
+          }
+          gl.clearColor(0, 0, 0, 0);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        }
+        if (data.colors) atlas(data.colors);
+        if (data.drops) {
+          ({ drops, width, height, dpr } = data);
+          vertices = new Float32Array(drops.length * 60);
+          gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, gl.DYNAMIC_DRAW);
+          resize();
+        }
+        if (data.active === true && frame === undefined) frame = requestAnimationFrame(tick);
+        if (data.active === false && frame !== undefined) {
+          cancelAnimationFrame(frame);
+          frame = last = undefined;
+        }
+        if (frame === undefined) render();
+      } catch (error) {
+        postMessage({ error: String(error?.message ?? error) });
+      }
+    };
+  }
   function addSnowflakes(layer, background) {
     const count = background ? 24 : 16;
     for (let index = 0; index < count; index++) {
@@ -225,11 +384,71 @@
       let rainBand;
       let sceneControl, scopeControl;
       let lastDust = -Infinity;
+      let idle = false;
+      let rainCanvas;
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
       function syncMotion(active = !document.hidden && document.hasFocus()) {
         layer?.toggleAttribute('data-active', active);
+        layer?.toggleAttribute('data-idle', idle);
         if (!active) animation?.cancel();
+        syncRainCanvas();
+      }
+
+      function syncRainCanvas() {
+        if (!rainCanvas || !layer.isConnected) return;
+        const style = getComputedStyle(layer);
+        const colors = { rain: style.getPropertyValue('--rain-color').trim(), glint: style.getPropertyValue('--rain-glint').trim() };
+        const tint = colors.rain + colors.glint;
+        if (tint !== rainCanvas.tint) {
+          rainCanvas.tint = tint;
+          rainCanvas.worker.postMessage({ colors });
+        }
+        const active = layer.hasAttribute('data-active') && !idle && !reducedMotion.matches &&
+          !document.documentElement.matches(stillMotion) && layer.checkVisibility();
+        if (active !== rainCanvas.active) {
+          rainCanvas.active = active;
+          rainCanvas.worker.postMessage({ active });
+        }
+      }
+
+      function startRainCanvas() {
+        const source = URL.createObjectURL(new Blob([`(${rainWorker})()`], { type: 'text/javascript' }));
+        let worker;
+        try {
+          worker = new Worker(source);
+        } catch {
+          return;
+        } finally {
+          URL.revokeObjectURL(source);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('data-weather-canvas', '');
+        const watcher = new MutationObserver(syncRainCanvas);
+        rainCanvas = { worker, canvas, watcher };
+        worker.onmessage = ({ data }) => { if (data.error) stopRainCanvas(); };
+        worker.onerror = stopRainCanvas;
+        layer.setAttribute('data-weather-gl', '');
+        layer.prepend(canvas);
+        const offscreen = canvas.transferControlToOffscreen();
+        worker.postMessage({ canvas: offscreen }, [offscreen]);
+        watcher.observe(document.documentElement, {
+          attributes: true, attributeFilter: ['data-ag-cs-theme', 'data-ag-cs-motion', 'data-ag-cs-perf-mode'],
+        });
+        watcher.observe(document.body, {
+          attributes: true, attributeFilter: ['data-has-browser-hole', 'data-has-drawer-browser-hole'],
+        });
+        reducedMotion.addEventListener('change', syncRainCanvas, { signal: events.signal });
+      }
+
+      // Falls back to the CSS drops when the worker cannot render.
+      function stopRainCanvas() {
+        if (!rainCanvas) return;
+        rainCanvas.worker.terminate();
+        rainCanvas.watcher.disconnect();
+        rainCanvas.canvas.remove();
+        layer?.removeAttribute('data-weather-gl');
+        rainCanvas = undefined;
       }
 
       function positionRainColumns(bounds) {
@@ -243,12 +462,13 @@
         rainBand = band;
 
         // Two thirds of the drops fall within the middle half of the chat area.
-        const columnCount = layer.children.length;
+        const drops = layer.querySelectorAll('[data-weather-drop]');
+        const columnCount = drops.length;
         const sideCount = columnCount / 6;
         const centreCount = columnCount - sideCount * 2;
         const centreStart = left + (right - left) / 4;
         const centreEnd = right - (right - left) / 4;
-        for (const [index, drop] of Array.from(layer.children).entries()) {
+        for (const [index, drop] of Array.from(drops).entries()) {
           let x;
           if (index < sideCount) {
             x = centreStart * (index + .55) / sideCount;
@@ -262,13 +482,13 @@
           drop.style.setProperty('--x', 100 * x / bounds.width + '%');
         }
       }
-      function positionRainImpacts() {
-        const bounds = layer.getBoundingClientRect();
+      function positionRainImpacts(bounds) {
         positionRainColumns(bounds);
         const composer = host?.isConnected ? host.getBoundingClientRect() : null;
         const impact = composer && composer.top > bounds.top && composer.top < bounds.bottom &&
           composer.height > 1 ? Math.round(bounds.bottom - composer.top) : 0;
-        for (const drop of layer.children) {
+        const drops = layer.querySelectorAll('[data-weather-drop]');
+        for (const drop of drops) {
           const x = bounds.left + bounds.width * parseFloat(drop.style.getPropertyValue('--x')) / 100;
           // Rounded corners leave the outer edge open for drops to reach the window floor.
           const value = impact && x >= composer.left + 16 && x <= composer.right - 16 ? impact + 'px' : '';
@@ -277,14 +497,24 @@
             else drop.style.removeProperty('--rain-impact-y');
           }
         }
+        rainCanvas?.worker.postMessage({
+          width: bounds.width, height: bounds.height, dpr: devicePixelRatio,
+          drops: Array.from(drops, drop => {
+            const value = name => parseFloat(drop.style.getPropertyValue(name));
+            return {
+              x: bounds.width * value('--x') / 100, impact: parseFloat(getComputedStyle(drop).bottom),
+              period: value('--period'), phase: -value('--delay'), size: value('--distance'), intensity: value('--intensity'),
+            };
+          }),
+        });
       }
-      function observeRainImpacts() {
+      function observeBackground() {
         if (!observer || scope !== 'background') return;
         observer.disconnect();
         if (!layer?.isConnected) return;
         observer.observe(layer);
-        if (surface?.isConnected) observer.observe(surface);
-        if (host?.isConnected) {
+        if (scene === 'rain' && surface?.isConnected) observer.observe(surface);
+        if (scene === 'rain' && host?.isConnected) {
           observer.observe(host);
           const footer = host.closest('[data-thread-scroll-footer]');
           if (footer) observer.observe(footer);
@@ -294,7 +524,10 @@
       function position() {
         positionFrame = undefined;
         if (scope === 'background') {
-          if (layer?.isConnected) positionRainImpacts();
+          if (!layer?.isConnected) return;
+          const bounds = layer.getBoundingClientRect();
+          layer.style.setProperty('--weather-height', bounds.height + 'px');
+          if (scene === 'rain') positionRainImpacts(bounds);
           return;
         }
         if (!host?.isConnected || !layer) return;
@@ -327,8 +560,7 @@
         if (now - lastDust < 140) return;
         dustFrame = requestAnimationFrame(() => {
           dustFrame = undefined;
-          if (!layer?.hasAttribute('data-active') ||
-              document.documentElement.matches('[data-ag-cs-motion="off"], [data-ag-cs-perf-mode="performance"]')) return;
+          if (!layer?.hasAttribute('data-active') || document.documentElement.matches(stillMotion)) return;
           lastDust = now;
           animation?.cancel();
           animation = dust.animate([
@@ -353,7 +585,7 @@
             layer.hidden = false;
             syncMotion();
           } else layer.remove();
-          observeRainImpacts();
+          observeBackground();
           return;
         }
         observer.disconnect();
@@ -389,6 +621,7 @@
           cancelAnimationFrame(dustFrame);
           positionFrame = dustFrame = undefined;
           observer?.disconnect();
+          stopRainCanvas();
           backgroundMount?.removeAttribute('data-prism-weather-mount');
           layer.remove();
           style.remove();
@@ -413,7 +646,7 @@
         window.addEventListener('blur', () => syncMotion(false), options);
         document.addEventListener('visibilitychange', () => syncMotion(), options);
         if (background) {
-          if (scene === 'rain') observer = new ResizeObserver(schedulePosition);
+          if (scene !== 'fireflies') observer = new ResizeObserver(schedulePosition);
         } else {
           observer = new ResizeObserver(schedulePosition);
           window.addEventListener('resize', schedulePosition, options);
@@ -428,6 +661,7 @@
             document.addEventListener('input', onInput, { ...options, passive: true });
           }
         } else addParticles(layer, scene, background);
+        if (background && scene === 'rain' && typeof OffscreenCanvas === 'function') startRainCanvas();
         mount();
       }
       function syncControl(control, values, value, hidden = false) {
@@ -507,8 +741,13 @@
           surface = nextSurface;
           if (scope === 'background') {
             if (surfaceChanged) mount();
-            if (hostChanged || surfaceChanged) observeRainImpacts();
+            if (hostChanged || surfaceChanged) observeBackground();
           } else if (hostChanged) mount();
+        },
+        setIdle(next) {
+          if (idle === next) return;
+          idle = next;
+          if (layer) syncMotion();
         },
         destroy() { configure({ weatherScene: 'off' }); },
       };

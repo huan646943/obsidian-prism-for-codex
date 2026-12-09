@@ -463,17 +463,18 @@
     function syncIdleTimer() {
       clearTimeout(idleTimer);
       idleTimer = undefined;
-      const active = Boolean(url && config.mediaType === 'video' && !answering && !backgroundTask);
+      const active = (url && config.mediaType === 'video' || config.weatherScene !== 'off') && !answering && !backgroundTask;
       const remaining = idleSince + config.idlePauseMinutes * 60_000 - Date.now();
       const next = active && remaining <= 0;
       if (active && !next) idleTimer = setTimeout(syncIdleTimer, remaining);
       if (idlePaused === next) return;
       idlePaused = next;
+      winter.setIdle(next);
       client.syncVideoPlayback();
     }
 
     function recordActivity(event) {
-      if (!event.isTrusted || !url || config.mediaType !== 'video') return;
+      if (!event.isTrusted) return;
       idleSince = Date.now();
       if (idleTimer === undefined) syncIdleTimer();
     }
