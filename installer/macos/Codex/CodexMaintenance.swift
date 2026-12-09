@@ -3,172 +3,302 @@ import AppKit
 
 @MainActor
 enum CodexMaintenance {
-    private static let title = "Prism for Codex"
     private static let chinese = Locale.preferredLanguages.first?.lowercased().hasPrefix("zh") == true
 
-    private static func copy(_ zh: String, _ en: String) -> String { chinese ? zh : en }
+    fileprivate static func copy(_ zh: String, _ en: String) -> String { chinese ? zh : en }
 
-    static func run() async throws {
+    private struct Status {
+        let installed: Bundle?
+        let installedVersion: CodexUpdateVersion?
+        let registered: Bool
+        let running: Bool
+        let host: URL?
+
+        var hasHost: Bool { running || host != nil }
+
+        init(_ installation: Installation, directory: URL) {
+            installed = LauncherDeployment.installedLauncher(in: [directory] + installation.launcherDirectories)
+            installedVersion = installed.flatMap { LauncherDeployment.version(of: $0.bundleURL) }
+            registered = installed?.executableURL.map { installation.hasRunningRegistration(for: $0) } ?? false
+            running = !NSRunningApplication.runningApplications(withBundleIdentifier: hostID).isEmpty
+            host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID)
+        }
+    }
+
+    static func run() async {
         NSApplication.shared.setActivationPolicy(.regular)
-        NSApplication.shared.activate(ignoringOtherApps: true)
         let installation = Installation.standard
-        let source = Bundle.main
-        let installDirectory = LauncherDeployment.applicationsDirectory(for: source.bundleURL)
-        let installed = LauncherDeployment.installedLauncher(in: [installDirectory] + installation.launcherDirectories)
-        let installerVersion = LauncherDeployment.version(of: source.bundleURL)
-        let installedVersion = installed.flatMap { LauncherDeployment.version(of: $0.bundleURL) }
-        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: hostID).isEmpty
-        let host = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID)
-        let hasHost = running || host != nil
-        let registered = installed?.executableURL.map { installation.hasRunningRegistration(for: $0) } ?? false
-        let fromInstalledApp = installed?.bundleURL.resolvingSymlinksInPath() == source.bundleURL.resolvingSymlinksInPath()
-        let offlineUpgrade = if let installerVersion, let installedVersion { installerVersion > installedVersion } else { false }
-
-        let description = if installed == nil {
-            copy("安装后可直接启动 Codex。", "Open Codex after installing Prism.")
+        let source = Bundle.main.bundleURL
+        let installDirectory = LauncherDeployment.applicationsDirectory(for: source)
+        let installerVersion = LauncherDeployment.version(of: source)
+        let dialog = MaintenanceWindow(
+            title: copy("Prism 安装与维护", "Prism Setup & Maintenance"),
+            description: copy("升级会保留 Prism 设置和壁纸。", "Upgrades keep your Prism settings and wallpapers."),
+            labels: [copy("本机 Prism", "Installed Prism"), copy("Codex 中的 Prism", "Prism in Codex"),
+                     copy("当前安装包", "Opened version"), "Codex",
+                     copy("后台服务", "Background service")],
+            close: copy("关闭", "Close"))
+        dialog.show()
+        dialog.report(copy("正在检查本机安装和运行版本…", "Checking the installed and running versions…"), progress: .working)
+        var status = Status(installation, directory: installDirectory)
+        var runtime = await runningPrismVersion(installation)
+        var candidate: CodexUpdateSource.Candidate?
+        var confirmingUninstall = false
+        if let runtime, let installed = status.installedVersion, runtime < installed {
+            dialog.report(copy("本机已安装 \(installed.text)，Codex 仍在运行 \(runtime.text)。请点击「应用升级」。",
+                               "Version \(installed.text) is installed, and Codex is running \(runtime.text). Choose Apply upgrade."),
+                          progress: .idle)
         } else {
-            copy("升级保留设置和壁纸。卸载恢复原版界面。",
-                 "Upgrades keep your settings and wallpapers. Uninstalling restores the native appearance.")
+            dialog.report(copy("本机检查完成。", "Local check complete."), progress: .idle,
+                          hint: copy("选择下方操作以打开 Codex 或维护 Prism。", "Choose an action below to open Codex or maintain Prism."))
         }
-        let codexState = running ? copy("运行中", "Running") : (hasHost ? copy("已安装", "Installed") : copy("未检测到", "Not found"))
-        let hostVersion = host.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
-        let codexStatus = hostVersion.map { "\($0) · \(codexState)" } ?? codexState
-        let serviceStatus = registered ? copy("已启用", "Enabled") : copy("未运行", "Inactive")
-        let statuses = [
-            (copy("本机 Prism", "Installed Prism"), installedVersion?.text ?? copy("未安装", "Not installed")),
-            (copy("当前安装包", "Opened version"), installerVersion?.text ?? "—"),
-            ("Codex", codexStatus),
-            (copy("后台服务", "Background service"), serviceStatus),
-        ]
 
-        let primary = if installed == nil { copy("安装并启动", "Install and open") }
-            else if offlineUpgrade { copy("直接升级", "Upgrade now") }
-            else if !fromInstalledApp { copy("打开 Prism", "Open Prism") }
-            else if !registered { copy("修复后台服务", "Repair background service") }
-            else { running ? copy("打开 Codex", "Show Codex") : copy("启动 Codex", "Open Codex") }
-        var actions: [MaintenanceWindow.Action] = []
-        if installed != nil {
-            if fromInstalledApp && registered {
-                actions.append(.init(title: copy("检查更新", "Check for updates"), response: .alertThirdButtonReturn))
-            }
-            actions.append(.init(title: copy("卸载", "Uninstall"), response: .alertSecondButtonReturn))
-        }
-        let dialog = MaintenanceWindow(title: copy("Prism 安装与维护", "Prism Setup & Maintenance"),
-                                       description: description, statuses: statuses, actions: actions,
-                                       close: copy("关闭", "Close"), primary: primary)
-        var choice = dialog.run()
-        while choice == .alertThirdButtonReturn && fromInstalledApp && registered {
-            do {
-                guard let status = try await checkUpdate(installation) else { return }
-                dialog.setUpdateStatus(status)
-            } catch {
-                let failure = error as NSError
-                if failure.domain == "org.prism-for-codex.update", failure.localizedDescription == "github-rate-limited" {
-                    dialog.setUpdateStatus(copy("GitHub 请求已达上限，请稍后重试。", "GitHub rate limit reached. Try again later."))
+        while true {
+            let installedVersion = status.installedVersion
+            let offlineUpgrade = if let installerVersion, let installedVersion { installerVersion > installedVersion } else { false }
+            let checkVersion = offlineUpgrade ? installerVersion : installedVersion ?? installerVersion
+            let runningBehind = if let runtime, let installedVersion { runtime < installedVersion } else { false }
+            let fromInstalledApp = status.installed?.bundleURL.resolvingSymlinksInPath() == source.resolvingSymlinksInPath()
+            let codexState = status.running ? copy("运行中", "Running")
+                : (status.hasHost ? copy("已安装", "Installed") : copy("未检测到", "Not found"))
+            let hostVersion = status.host.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+            dialog.setDetails([
+                installedVersion?.text ?? copy("未安装", "Not installed"),
+                runtime.map { runningBehind ? copy("\($0.text) · 待应用", "\($0.text) · Apply required") : $0.text }
+                    ?? (status.running ? copy("未连接", "Not connected") : "—"),
+                installerVersion?.text ?? "—",
+                hostVersion.map { "\($0) · \(codexState)" } ?? codexState,
+                status.registered ? copy("已启用", "Enabled") : copy("未运行", "Inactive"),
+            ])
+
+            if confirmingUninstall {
+                dialog.setActions([
+                    (copy("卸载并保留设置", "Uninstall, keep settings"), .remove),
+                    (copy("卸载并清除设置", "Uninstall, clear settings"), .purge),
+                    (copy("取消卸载", "Cancel uninstall"), .cancelRemoval),
+                ], primary: false)
+            } else {
+                let primary: (String, MaintenanceWindow.Action)
+                if status.installed == nil {
+                    primary = (copy("安装并启动", "Install and open"), .install)
+                } else if offlineUpgrade {
+                    primary = (copy("直接升级", "Upgrade now"), .install)
+                } else if status.registered && runningBehind {
+                    primary = (copy("应用升级", "Apply upgrade"), .reload)
+                } else if !fromInstalledApp {
+                    primary = (copy("打开 Prism", "Open Prism"), .openPrism)
+                } else if !status.registered {
+                    primary = (copy("修复后台服务", "Repair background service"), .install)
+                } else if candidate != nil {
+                    primary = (copy("下载并升级", "Download and upgrade"), .download)
                 } else {
-                    dialog.setUpdateStatus(copy("更新失败（\(failure.localizedDescription)）。", "Update failed (\(failure.localizedDescription))."))
+                    primary = (status.running ? copy("打开 Codex", "Show Codex") : copy("启动 Codex", "Open Codex"), .openCodex)
+                }
+                var actions = status.installed != nil || FileManager.default.fileExists(atPath: source.path) ? [primary] : []
+                if checkVersion != nil {
+                    actions.append((copy("检查更新", "Check for updates"), .check))
+                }
+                if status.installed != nil {
+                    actions.append((copy("卸载", "Uninstall"), .confirmRemoval))
+                }
+                dialog.setActions(actions, primary: true)
+            }
+
+            let action = await dialog.nextAction()
+            var confirmedRuntime = false
+            do {
+                switch action {
+                case .close:
+                    return
+                case .openPrism:
+                    if let installed = status.installed {
+                        let options = NSWorkspace.OpenConfiguration()
+                        options.createsNewApplicationInstance = true
+                        _ = try await NSWorkspace.shared.openApplication(at: installed.bundleURL, configuration: options)
+                        return
+                    }
+                case .openCodex:
+                    dialog.report(copy("正在打开 Codex…", "Opening Codex…"), progress: .working)
+                    _ = try await launchCodex()
+                    dialog.report(copy("已打开 Codex。", "Codex is open."), progress: .complete)
+                case .confirmRemoval:
+                    confirmingUninstall = true
+                    dialog.report(copy("等待确认卸载。", "Waiting for uninstall confirmation."), progress: .idle,
+                                  hint: copy("Codex 的会话与设置会保留。若要一并清除 Prism 的设置和壁纸，请保持通过 Prism 启动的 Codex 窗口打开。",
+                                             "Codex chats and settings are kept. To clear Prism settings and wallpapers too, leave the Codex window opened through Prism running."))
+                case .cancelRemoval:
+                    confirmingUninstall = false
+                    dialog.report(copy("已取消卸载。", "Uninstall canceled."), progress: .idle)
+                case .remove, .purge:
+                    confirmingUninstall = false
+                    dialog.report(copy("正在移除 Prism 和后台服务…", "Removing Prism and its background service…"), progress: .working)
+                    try await uninstall(installation, purgeSettings: action == .purge)
+                    candidate = nil
+                    dialog.report(copy("已卸载 Prism，Codex 已恢复原版。", "Prism was uninstalled and the native Codex appearance was restored."), progress: .complete)
+                case .check:
+                    dialog.report(copy("正在检查更新…", "Checking for updates…"), progress: .working)
+                    candidate = nil
+                    guard let checkVersion else { break }
+                    candidate = try await CodexUpdateSource().latest(after: checkVersion)
+                    if let candidate {
+                        let message = copy("发现新版本 \(candidate.version.text)。", "Version \(candidate.version.text) is available.")
+                        let hint: String
+                        if offlineUpgrade || status.installed == nil {
+                            hint = copy("\(message) 可获取新版安装包。", "\(message) Get the newer installer to update.")
+                        } else if status.registered && runningBehind {
+                            hint = copy("\(message) 请先点击「应用升级」。", "\(message) Apply the installed upgrade first.")
+                        } else if !fromInstalledApp {
+                            hint = copy("\(message) 点击「打开 Prism」可进入本机维护窗口升级。",
+                                        "\(message) Open the installed Prism app to upgrade.")
+                        } else if !status.registered {
+                            hint = copy("\(message) 请先修复后台服务。", "\(message) Repair the background service first.")
+                        } else {
+                            hint = copy("\(message) 点击「下载并升级」即可安装。",
+                                        "\(message) Choose Download and upgrade to install it.")
+                        }
+                        dialog.report(message, progress: .complete, hint: hint)
+                    } else if offlineUpgrade {
+                        dialog.report(copy("安装包已是最新版本 \(checkVersion.text)。点击「直接升级」即可安装。",
+                                           "This installer is up to date (\(checkVersion.text)). Choose Upgrade now to install it."), progress: .complete)
+                    } else if status.registered && runningBehind {
+                        dialog.report(copy("本机已是最新版本 \(checkVersion.text)。请点击「应用升级」。",
+                                           "Version \(checkVersion.text) is installed. Choose Apply upgrade."), progress: .complete)
+                    } else {
+                        dialog.report(copy("已是最新版本 \(checkVersion.text)。", "Up to date (\(checkVersion.text))."), progress: .complete)
+                    }
+                case .install:
+                    dialog.report(copy("正在安装 Prism 并配置后台服务…", "Installing Prism and configuring its background service…"), progress: .working)
+                    try await Task.detached { try installLauncher(installation, in: installDirectory) }.value
+                    candidate = nil
+                    if !status.running && status.hasHost {
+                        dialog.report(copy("正在启动 Codex…", "Launching Codex…"), progress: .working)
+                        _ = try await launchCodex()
+                    }
+                    dialog.report(status.hasHost
+                        ? copy("已安装 Prism。", "Prism is installed.")
+                        : copy("已安装 Prism。安装 Codex 后即可启动。", "Prism is installed. Install Codex to get started."), progress: .complete)
+                    if status.hasHost, let installerVersion {
+                        runtime = await waitForRuntime(installation, version: installerVersion, dialog: dialog)
+                        confirmedRuntime = true
+                    }
+                case .reload:
+                    dialog.report(copy("正在重新加载 Prism 后台服务…", "Reloading the Prism background service…"), progress: .working)
+                    try await Task.detached { try installation.restartWatcher() }.value
+                    if let installedVersion {
+                        runtime = await waitForRuntime(installation, version: installedVersion, dialog: dialog)
+                        confirmedRuntime = true
+                    }
+                case .download:
+                    guard let update = candidate else { break }
+                    dialog.report(copy("正在验证发布签名并下载 \(update.version.text)…",
+                                       "Verifying the release signature and downloading \(update.version.text)…"), progress: .working)
+                    let stage = try installation.updateStage()
+                    let downloaded = try await CodexUpdateSource().download(update, stage: stage)
+                    dialog.report(copy("正在校验安装包并应用升级…", "Verifying the package and applying the upgrade…"), progress: .working)
+                    try await Task.detached { try applyStagedUpdate(installation, downloaded: downloaded) }.value
+                    candidate = nil
+                    if status.running {
+                        runtime = await waitForRuntime(installation, version: update.version, dialog: dialog)
+                        confirmedRuntime = true
+                    } else {
+                        dialog.report(copy("已升级至 \(update.version.text)。", "Updated to \(update.version.text)."), progress: .complete)
+                    }
+                }
+            } catch {
+                let error = error as NSError
+                if error.domain == "org.prism-for-codex.update", error.localizedDescription == "github-rate-limited" {
+                    dialog.report(copy("检查更新失败。GitHub 请求已达上限。", "Update check failed: GitHub rate limit reached."),
+                                  progress: .idle, hint: copy("GitHub 暂时限制了更新查询。当前版本可以继续使用，请稍后重试。",
+                                                              "GitHub is limiting update checks. You can keep using this version and try again later."))
+                } else if action == .check {
+                    dialog.report(copy("检查更新失败（\(error.localizedDescription)）。", "Update check failed (\(error.localizedDescription))."),
+                                  progress: .idle, hint: copy("暂时无法获取更新信息。请点击「检查更新」重试。",
+                                                              "Could not check for updates. Choose Check for updates to try again."))
+                } else {
+                    dialog.report(copy("操作失败（\(error.localizedDescription)）。", "Operation failed (\(error.localizedDescription))."), progress: .idle)
                 }
             }
-            choice = dialog.run()
-        }
-        switch choice {
-        case .alertFirstButtonReturn:
-            if installed == nil || offlineUpgrade || (fromInstalledApp && !registered) {
-                try installLauncher(installation, in: installDirectory)
-                if !running && hasHost { _ = try await launchCodex() }
-                else if !hasHost { show(copy("Prism 已安装。请先安装 Codex，再回来启动。",
-                                            "Prism is installed. Install Codex before opening it.")) }
-                else { show(copy("Prism 已安装。当前 Codex 窗口可以继续使用。若当前窗口尚未连接 Prism，下次启动 Codex 时会加载。",
-                                 "Prism is installed. Keep working in this Codex window. If the window is not connected to Prism, it will load the next time Codex opens.")) }
-            } else if let installed, !fromInstalledApp {
-                let options = NSWorkspace.OpenConfiguration()
-                options.createsNewApplicationInstance = true
-                _ = try await NSWorkspace.shared.openApplication(at: installed.bundleURL, configuration: options)
-            } else { _ = try await launchCodex() }
-        case .alertSecondButtonReturn where installed != nil:
-            guard let purge = LauncherDeployment.confirmUninstall(chinese: chinese) else { return }
-            try await uninstall(installation, purgeSettings: purge)
-            show(copy("已卸载 Prism，Codex 已恢复原版。", "Prism was uninstalled and the native Codex appearance was restored."))
-        default: break
+            switch action {
+            case .check, .confirmRemoval, .cancelRemoval: break
+            default:
+                status = Status(installation, directory: installDirectory)
+                if !confirmedRuntime { runtime = await runningPrismVersion(installation) }
+            }
         }
     }
 
-    private static func checkUpdate(_ installation: Installation) async throws -> String? {
-        let stage = try installation.updateStage()
-        let source = CodexUpdateSource()
-        let progress = statusView([(title, copy("正在检查更新…", "Checking for updates…"))])
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 336, height: 68),
-                            styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = title
-        panel.contentView = progress
-        panel.center()
-        panel.makeKeyAndOrderFront(nil)
-        defer { panel.orderOut(nil) }
-        let candidate = try await source.latest(after: stage.current)
-        panel.orderOut(nil)
-        guard let candidate else {
-            return copy("已是最新版本 \(stage.current.text)。", "Up to date (\(stage.current.text)).")
-        }
-        let confirmation = NSAlert()
-        confirmation.messageText = copy("可升级至 \(candidate.version.text)", "Upgrade to \(candidate.version.text)")
-        confirmation.informativeText = copy("下载并验证更新后，将在当前 Codex 窗口保持打开时应用。",
-                                            "The verified update can be applied while your Codex window stays open.")
-        confirmation.addButton(withTitle: copy("立即升级", "Upgrade now"))
-        confirmation.addButton(withTitle: copy("稍后", "Later")).keyEquivalent = "\u{1b}"
-        guard confirmation.runModal() == .alertFirstButtonReturn else {
-            return copy("有新版本 \(candidate.version.text)。", "Version \(candidate.version.text) is available.")
-        }
-        panel.contentView = statusView([(title, copy("正在下载并验证…", "Downloading and verifying…"))])
-        panel.makeKeyAndOrderFront(nil)
-        let downloaded = try await source.download(candidate, stage: stage)
-        try applyStagedUpdate(installation, downloaded: downloaded)
-        panel.orderOut(nil)
-        show(copy("已升级至 \(candidate.version.text)。", "Updated to \(candidate.version.text)."))
-        return nil
+    private static func waitForRuntime(_ installation: Installation, version: CodexUpdateVersion,
+                                       dialog: MaintenanceWindow) async -> CodexUpdateVersion? {
+        dialog.report(copy("正在确认 Codex 中的 Prism 版本…", "Confirming the Prism version in Codex…"), progress: .working)
+        let deadline = ContinuousClock.now + .seconds(5)
+        var observed: CodexUpdateVersion?
+        repeat {
+            observed = await runningPrismVersion(installation)
+            if let current = observed, current >= version {
+                dialog.report(copy("Codex 已应用 Prism \(current.text)。", "Codex is running Prism \(current.text)."), progress: .complete)
+                return current
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+        } while ContinuousClock.now < deadline
+        dialog.report(copy("本机版本 \(version.text) 已就绪。等待 Codex 加载，可重新打开维护窗口查看。",
+                           "Version \(version.text) is ready locally. Reopen maintenance to check when Codex has loaded it."), progress: .idle)
+        return observed
     }
 
-    private static func statusView(_ statuses: [(String, String)]) -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 7
-        stack.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
-        for (label, value) in statuses {
-            let row = NSTextField(labelWithString: "\(label)   \(value)")
-            row.font = .systemFont(ofSize: 13)
-            row.textColor = .labelColor
-            stack.addArrangedSubview(row)
+    private static func runningPrismVersion(_ installation: Installation) async -> CodexUpdateVersion? {
+        let connections = await maintenanceRendererConnections(installation)
+        var versions: [CodexUpdateVersion] = []
+        for connection in connections {
+            if let version = await connection.readPrismVersion() { versions.append(version) }
         }
-        stack.frame = NSRect(x: 0, y: 0, width: 310, height: 16 + statuses.count * 23)
-        return stack
+        return versions.min()
     }
+}
 
-    static func show(_ message: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.runModal()
+private extension RendererConnection {
+    func readPrismVersion() async -> CodexUpdateVersion? {
+        let timeout = Task {
+            do {
+                try await Task.sleep(for: .seconds(1))
+                self.close()
+            } catch {}
+        }
+        defer {
+            timeout.cancel()
+            close()
+        }
+        guard let text = try? await evaluate("globalThis.__codexPrismVersion ?? null") as? String else { return nil }
+        return CodexUpdateVersion(text)
     }
 }
 
 @MainActor
 private final class MaintenanceWindow: NSObject, NSWindowDelegate {
-    struct Action {
-        let title: String
-        let response: NSApplication.ModalResponse
+    enum Action: Int {
+        case close, install, openPrism, openCodex, check, download, reload, confirmRemoval, cancelRemoval, remove, purge
     }
 
-    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 296),
-                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    private let updateStatus = NSTextField(wrappingLabelWithString: "")
+    enum Progress { case idle, working, complete }
 
-    init(title: String, description: String, statuses: [(String, String)], actions: [Action], close: String, primary: String) {
+    private let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 470),
+                                 styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    private let status = NSTextField(wrappingLabelWithString: "")
+    private let progress = NSProgressIndicator()
+    private let log = NSTextView()
+    private let footer = MaintenanceWindow.stack(.horizontal, alignment: .centerY, spacing: 8)
+    private let close: String
+    private var values: [NSTextField] = []
+    private var lines: [String] = []
+    private var selection: CheckedContinuation<Action, Never>?
+
+    init(title: String, description: String, labels: [String], close: String) {
+        self.close = close
         super.init()
         panel.title = title
         panel.delegate = self
         panel.isReleasedWhenClosed = false
 
-        let layout = Self.stack(.vertical, alignment: .width, spacing: 18)
+        let layout = Self.stack(.vertical, alignment: .leading, spacing: 14)
         let header = Self.stack(.horizontal, alignment: .centerY, spacing: 12)
         let icon = NSImageView(image: NSApplication.shared.applicationIconImage)
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -177,70 +307,135 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
         let name = NSTextField(labelWithString: "Prism for Codex")
         name.font = .systemFont(ofSize: 22, weight: .semibold)
         header.addArrangedSubview(name)
-        header.addArrangedSubview(NSView())
         layout.addArrangedSubview(header)
-        let card = Self.details(description: description, statuses: statuses)
-        layout.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: layout.widthAnchor).isActive = true
-        updateStatus.textColor = .secondaryLabelColor
-        updateStatus.maximumNumberOfLines = 2
-        updateStatus.isHidden = true
-        layout.addArrangedSubview(updateStatus)
-        layout.addArrangedSubview(NSView())
 
-        let footer = Self.stack(.horizontal, alignment: .centerY, spacing: 8)
-        let primaryButton = button(.init(title: primary, response: .alertFirstButtonReturn))
-        primaryButton.keyEquivalent = "\r"
-        primaryButton.keyEquivalentModifierMask = []
-        footer.addArrangedSubview(primaryButton)
-        for action in actions { footer.addArrangedSubview(button(action)) }
-        footer.addArrangedSubview(NSView())
-        let closeButton = button(.init(title: close, response: .cancel))
-        closeButton.keyEquivalent = "\u{1b}"
-        closeButton.keyEquivalentModifierMask = []
-        footer.addArrangedSubview(closeButton)
-        panel.defaultButtonCell = primaryButton.cell as? NSButtonCell
-        panel.initialFirstResponder = primaryButton
-        layout.addArrangedSubview(footer)
+        let info = Self.section(CodexMaintenance.copy("基本信息", "Overview"))
+        let card = details(description: description, labels: labels)
+        info.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: info.widthAnchor).isActive = true
 
-        guard let content = panel.contentView else { return }
+        let operations = Self.section(CodexMaintenance.copy("操作日志", "Activity log"))
+        progress.style = .bar
+        progress.controlSize = .small
+        operations.addArrangedSubview(progress)
+        progress.widthAnchor.constraint(equalTo: operations.widthAnchor).isActive = true
+
+        let scroll = NSScrollView()
+        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
+        log.frame = NSRect(x: 0, y: 0, width: 572, height: 96)
+        log.autoresizingMask = [.width]
+        log.isVerticallyResizable = true
+        log.textContainer?.widthTracksTextView = true
+        log.textContainerInset = NSSize(width: 9, height: 7)
+        log.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        log.isEditable = false
+        log.isRichText = false
+        scroll.documentView = log
+        operations.addArrangedSubview(scroll)
+        scroll.widthAnchor.constraint(equalTo: operations.widthAnchor).isActive = true
+
+        let guidance = Self.section(CodexMaintenance.copy("操作提示", "Next steps"))
+        status.font = .systemFont(ofSize: 13)
+        status.textColor = .secondaryLabelColor
+        status.maximumNumberOfLines = 3
+        status.preferredMaxLayoutWidth = 572
+        guidance.addArrangedSubview(status)
+        status.widthAnchor.constraint(equalTo: guidance.widthAnchor).isActive = true
+        status.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
+
+        for section in [info, operations, guidance, footer] {
+            layout.addArrangedSubview(section)
+            section.widthAnchor.constraint(equalTo: layout.widthAnchor).isActive = true
+        }
+
+        let content = panel.contentView!
         content.addSubview(layout)
         NSLayoutConstraint.activate([
             layout.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             layout.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-            layout.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
+            layout.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
             layout.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
         ])
     }
 
-    func run() -> NSApplication.ModalResponse {
+    func show() {
+        setActions([], primary: false)
+        footer.arrangedSubviews.compactMap { $0 as? NSButton }.forEach { $0.isEnabled = false }
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        defer { panel.orderOut(nil) }
-        return NSApplication.shared.runModal(for: panel)
     }
 
-    func setUpdateStatus(_ message: String) {
-        updateStatus.stringValue = message
-        updateStatus.isHidden = false
+    func nextAction() async -> Action {
+        await withCheckedContinuation { selection = $0 }
+    }
+
+    func setDetails(_ details: [String]) {
+        for (field, value) in zip(values, details) { field.stringValue = value }
+    }
+
+    func setActions(_ actions: [(String, Action)], primary: Bool) {
+        panel.defaultButtonCell = nil
+        for view in footer.arrangedSubviews {
+            footer.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        for (index, entry) in actions.enumerated() {
+            let button = button(entry.0, action: entry.1)
+            footer.addArrangedSubview(button)
+            if primary && index == 0 {
+                button.keyEquivalent = "\r"
+                button.keyEquivalentModifierMask = []
+                panel.defaultButtonCell = button.cell as? NSButtonCell
+            }
+        }
+        footer.addArrangedSubview(NSView())
+        let closeButton = button(close, action: .close)
+        closeButton.keyEquivalent = "\u{1b}"
+        closeButton.keyEquivalentModifierMask = []
+        footer.addArrangedSubview(closeButton)
+    }
+
+    func report(_ message: String, progress state: Progress, hint: String? = nil) {
+        status.stringValue = hint ?? message
+        progress.alphaValue = state == .idle ? 0 : 1
+        progress.stopAnimation(nil)
+        progress.isIndeterminate = state == .working
+        progress.doubleValue = state == .complete ? 100 : 0
+        if state == .working { progress.startAnimation(nil) }
+        let time = Date().formatted(date: .omitted, time: .standard)
+        lines.append("[\(time)] \(message)")
+        if lines.count > 60 { lines.removeFirst() }
+        log.string = lines.joined(separator: "\n")
+        log.scrollToEndOfDocument(nil)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        NSApplication.shared.stopModal(withCode: .cancel)
+        finish(.close)
         return false
     }
 
-    private func button(_ action: Action) -> NSButton {
-        let control = NSButton(title: action.title, target: self, action: #selector(choose(_:)))
+    private func button(_ title: String, action: Action) -> NSButton {
+        let control = NSButton(title: title, target: self, action: #selector(choose(_:)))
         control.bezelStyle = .rounded
-        control.tag = action.response.rawValue
+        control.tag = action.rawValue
         control.setContentHuggingPriority(.required, for: .horizontal)
         return control
     }
 
     @objc private func choose(_ sender: NSButton) {
-        NSApplication.shared.stopModal(withCode: NSApplication.ModalResponse(rawValue: sender.tag))
+        if let action = Action(rawValue: sender.tag) { finish(action) }
+    }
+
+    private func finish(_ action: Action) {
+        guard let pending = selection else { return }
+        selection = nil
+        footer.arrangedSubviews.compactMap { $0 as? NSButton }.forEach { $0.isEnabled = false }
+        if action == .close { panel.orderOut(nil) }
+        pending.resume(returning: action)
     }
 
     private static func stack(_ orientation: NSUserInterfaceLayoutOrientation,
@@ -253,7 +448,15 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
         return view
     }
 
-    private static func details(description: String, statuses: [(String, String)]) -> NSBox {
+    private static func section(_ name: String) -> NSStackView {
+        let section = stack(.vertical, alignment: .leading, spacing: 7)
+        let heading = NSTextField(labelWithString: name)
+        heading.font = .systemFont(ofSize: 12, weight: .semibold)
+        section.addArrangedSubview(heading)
+        return section
+    }
+
+    private func details(description: String, labels: [String]) -> NSBox {
         let box = NSBox()
         box.boxType = .custom
         box.titlePosition = .noTitle
@@ -264,26 +467,28 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
         box.contentViewMargins = .zero
         guard let content = box.contentView else { return box }
 
-        let body = stack(.vertical, alignment: .width, spacing: 13)
+        let body = Self.stack(.vertical, alignment: .leading, spacing: 10)
         let message = NSTextField(wrappingLabelWithString: description)
         message.textColor = .secondaryLabelColor
-        message.preferredMaxLayoutWidth = 472
+        message.preferredMaxLayoutWidth = 540
         body.addArrangedSubview(message)
         message.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         var rows: [[NSView]] = []
-        for index in stride(from: 0, to: statuses.count, by: 2) {
+        for index in stride(from: 0, to: labels.count, by: 3) {
             var row: [NSView] = []
-            for (label, value) in statuses[index..<min(index + 2, statuses.count)] {
-                let cell = stack(.vertical, alignment: .leading, spacing: 3)
+            for label in labels[index..<min(index + 3, labels.count)] {
+                let cell = Self.stack(.vertical, alignment: .leading, spacing: 3)
                 let title = NSTextField(labelWithString: label)
                 title.font = .systemFont(ofSize: 11)
                 title.textColor = .secondaryLabelColor
-                let detail = NSTextField(labelWithString: value)
+                let detail = NSTextField(labelWithString: "—")
+                values.append(detail)
                 detail.font = .systemFont(ofSize: 13, weight: .medium)
                 cell.addArrangedSubview(title)
                 cell.addArrangedSubview(detail)
                 row.append(cell)
             }
+            while row.count < 3 { row.append(NSView()) }
             rows.append(row)
         }
         let grid = NSGridView(views: rows)
@@ -291,7 +496,8 @@ private final class MaintenanceWindow: NSObject, NSWindowDelegate {
         grid.yPlacement = .top
         grid.columnSpacing = 16
         grid.rowSpacing = 10
-        grid.column(at: 0).width = 224
+        grid.column(at: 0).width = 169
+        grid.column(at: 1).width = 169
         body.addArrangedSubview(grid)
         content.addSubview(body)
         NSLayoutConstraint.activate([

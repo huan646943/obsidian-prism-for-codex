@@ -305,7 +305,7 @@ private final class SessionUsage {
     }
 }
 
-private final class RendererConnection {
+final class RendererConnection {
     private let socket: URLSessionWebSocketTask
     private var nextID = 0
 
@@ -367,6 +367,10 @@ private final class Watcher {
         config.timeoutIntervalForRequest = 3
         config.timeoutIntervalForResource = 20
         session = URLSession(configuration: config)
+    }
+
+    func rendererConnections() async -> [RendererConnection] {
+        ((try? await targets()) ?? []).map { RendererConnection($0, session: session) }
     }
 
     func purgeSettings() async throws {
@@ -643,6 +647,10 @@ func install(_ installation: Installation, executable: URL) throws {
     }
 }
 
+func maintenanceRendererConnections(_ installation: Installation) async -> [RendererConnection] {
+    await Watcher(profile: installation.profile, codexHome: installation.codexHome).rendererConnections()
+}
+
 func installLauncher(_ installation: Installation, in directory: URL) throws {
     try LauncherDeployment.withInstallationLock(at: installation.lock) {
         try LauncherDeployment.install(from: Bundle.main.bundleURL, in: directory) { executable in
@@ -696,13 +704,8 @@ private struct CodexPrism {
         if CommandLine.arguments.count == 1 {
             let app = NSApplication.shared
             Task { @MainActor in
-                do {
-                    try await CodexMaintenance.run()
-                    app.terminate(nil)
-                } catch {
-                    CodexMaintenance.show(error.localizedDescription)
-                    exit(1)
-                }
+                await CodexMaintenance.run()
+                app.terminate(nil)
             }
             app.run()
         } else {
