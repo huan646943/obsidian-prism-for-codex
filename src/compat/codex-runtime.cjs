@@ -94,6 +94,7 @@
   const motionOff = () => reducedMotion.matches || get('motionLevel') === 'off';
   let telemetry;
   let pulse;
+  let unwatchStatistics;
   let lastMascotActivity = -Infinity;
   let modelLabel = '';
   let effortTier = '';
@@ -450,6 +451,7 @@
     const modelGroup = childContaining(toolbar, state?.model);
     if (!toolbar?.isConnected || !modelGroup) return false;
     setAttr(bar, 'data-cascade-id', state.id ?? '');
+    if (!bar.hasAttribute('data-prism-codex-context')) bar.hidden = true;
     prepareContextButton(bar);
     if (bar.parentElement !== toolbar || bar.nextElementSibling !== modelGroup) toolbar.insertBefore(bar, modelGroup);
     if (permissionWarning) parkStatisticsCard(bar, true);
@@ -459,7 +461,7 @@
 
   const contextButton = 'button[data-card="context"]';
   const { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
-    parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement } =
+    parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement, watchStatisticsRender } =
     root.__codexPrismCreateContextCard({
       contextButton, permissionsControl, nativePopoverObserver, getTelemetry: () => telemetry,
       getComposer: () => state.composer,
@@ -519,6 +521,7 @@
       measureToolbar: () => state?.composer.getBoundingClientRect().width,
     });
     root.__agPrismTelemetry = telemetry;
+    unwatchStatistics = watchStatisticsRender(() => snapshot);
     syncTelemetryPreferences();
     pulse = root.__agCsPulseVialBridge.mountPulseVialBridge({
       win: window, doc: document,
@@ -541,6 +544,8 @@
     lastMascotActivity = -Infinity;
     pulse?.destroy();
     pulse = null;
+    unwatchStatistics?.();
+    unwatchStatistics = null;
     telemetry?.destroy();
     if (root.__agPrismTelemetry === telemetry) root.__agPrismTelemetry = telemetryModule;
     telemetry = null;
@@ -589,7 +594,9 @@
         suspendedStatistics = null;
         state.id = next.id;
         pets.syncRoof();
-        setAttr(telemetry?.getPrimaryBar(), 'data-cascade-id', state.id ?? '');
+        const bar = telemetry?.getPrimaryBar();
+        if (bar) bar.hidden = true;
+        setAttr(bar, 'data-cascade-id', state.id ?? '');
         usage = snapshot = null;
         syncRunning();
         void telemetry?.refresh({ immediate: true });
@@ -680,9 +687,16 @@
     return destroyed ? null : hostChanges.currentConversation();
   }
   function applyUsage(current) {
+    if (!Number.isFinite(current?.used) || !Number.isFinite(current.window) || current.window <= 0) current = null;
     if (JSON.stringify(current) === JSON.stringify(usage)) return true;
     usage = current;
     snapshot = current && makeSnapshot(current);
+    if (!snapshot) {
+      closeStatistics();
+      suspendedStatistics = null;
+      const bar = telemetry?.getPrimaryBar();
+      if (bar) bar.hidden = true;
+    }
     syncRunning();
     void telemetry?.refresh({ immediate: true });
     return true;

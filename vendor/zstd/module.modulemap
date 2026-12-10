@@ -1,0 +1,4 @@
+module PrismZstd [system] {
+    header "zstd.h"
+    export *
+}

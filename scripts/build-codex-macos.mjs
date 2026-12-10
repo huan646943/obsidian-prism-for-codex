@@ -12,7 +12,9 @@ const output = path.resolve(process.argv[2] ?? path.join(root, 'dist/codex-macos
 const name = 'Prism for Codex';
 const executable = 'PrismForCodex';
 const swiftSources = [
-  'installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/LauncherDeployment.swift',
+  'installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/CodexSessionUsage.swift',
+  'installer/macos/Codex/CodexRolloutReader.swift',
+  'installer/macos/Codex/LauncherDeployment.swift',
   'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift',
   'installer/macos/Codex/CodexLaunchRecovery.swift', 'installer/macos/Codex/CodexMaintenance.swift',
 ];
@@ -30,7 +32,9 @@ const assets = [
 ];
 const iconSource = 'assets/logo.svg';
 const watcherSource = 'installer/macos/Codex/WatcherEntry.c';
-const sourceFiles = [...assets, ...swiftSources, watcherSource, iconSource, 'scripts/build-codex-macos.mjs', 'scripts/sign-codex-update.mjs', 'docs/codex-macos.md', 'package.json'];
+const decoderDirectory = 'vendor/zstd';
+const decoderSources = ['zstddeclib.c', 'zstd.h', 'zstd_errors.h', 'module.modulemap', 'LICENSE'].map(file => decoderDirectory + '/' + file);
+const sourceFiles = [...assets, ...swiftSources, ...decoderSources, watcherSource, iconSource, 'scripts/build-codex-macos.mjs', 'scripts/sign-codex-update.mjs', 'docs/codex-macos.md', 'package.json'];
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'installer/macos/Codex/codex-package.json'), 'utf8'));
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' });
 
@@ -95,10 +99,17 @@ try {
 
   const sdk = execFileSync('xcrun', ['--show-sdk-path', '--sdk', 'macosx'], { encoding: 'utf8' }).trim();
   const architectures = ['arm64', 'x86_64'];
+  fs.copyFileSync(path.join(root, decoderDirectory, 'LICENSE'), path.join(resources, 'Zstandard-LICENSE'));
   for (const arch of architectures) {
+    const decoder = path.join(temporary, 'zstd-' + arch + '.o');
+    run('xcrun', [
+      'clang', '-isysroot', sdk, '-target', arch + '-apple-macos13.0', '-O2', '-c',
+      path.join(root, decoderDirectory, 'zstddeclib.c'), '-o', decoder,
+    ]);
     run('xcrun', [
       'swiftc', '-sdk', sdk, '-target', arch + '-apple-macos13.0', '-O',
-      '-parse-as-library', ...swiftSources.map(file => path.join(root, file)), '-o', path.join(temporary, executable + '-' + arch),
+      '-I', path.join(root, decoderDirectory), '-parse-as-library',
+      ...swiftSources.map(file => path.join(root, file)), decoder, '-o', path.join(temporary, executable + '-' + arch),
     ]);
   }
   const binary = path.join(macOS, executable);

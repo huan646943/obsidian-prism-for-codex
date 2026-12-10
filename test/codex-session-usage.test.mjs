@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+import test from 'node:test';
+
+test('Codex resolves fork identities and uses only usage inherited at the fork point', {
+  skip: process.platform !== 'darwin',
+}, t => {
+  const home = mkdtempSync(path.join(tmpdir(), 'prism-session-usage-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const sessions = path.join(home, 'sessions');
+  const archived = path.join(home, 'archived_sessions');
+  mkdirSync(sessions);
+  mkdirSync(archived);
+  const [parent, fork, nested, oldName, empty, old, long] = Array.from({ length: 7 }, () => randomUUID());
+  const parentFile = path.join(archived, 'rollout-' + parent + '.jsonl');
+  const forkFile = path.join(sessions, 'rollout-' + oldName + '.jsonl');
+  const staleOldPath = path.join(sessions, 'rollout-' + old + '.jsonl');
+  const longFile = path.join(sessions, 'rollout-' + long + '.jsonl');
+  const header = (id, from, cutoff) => ({
+    type: 'session_meta', ordinal: 0,
+    payload: { id, forked_from_id: from, forked_from_ordinal_exclusive: cutoff },
+  });
+  const model = { type: 'turn_context', ordinal: 1, payload: { model: 'parent-model' } };
+  const usage = (ordinal, total) => ({
+    type: 'event_msg', ordinal, payload: {
+      type: 'token_count', info: {
+        model_context_window: 1000,
+        last_token_usage: { total_tokens: total, input_tokens: 100, cached_input_tokens: 50 },
+      },
+      rate_limits: { primary: { used_percent: 50 } },
+    },
+  });
+  const jsonl = (...rows) => rows.map(row => JSON.stringify(row) + '\n').join('');
+  writeFileSync(parentFile, jsonl(header(parent), model, usage(2, 200), usage(4, 400), usage(6, 600)));
+  writeFileSync(forkFile, jsonl(header(fork, parent, 4)));
+  const padding = { type: 'response_item', payload: { output: 'a'.repeat(1_100_000) } };
+  const oldHistory = jsonl(header(old), model, usage(2, 480), padding, { type: 'event_msg', payload: { type: 'task_complete' } });
+  const canCompress = typeof zlib.zstdCompressSync === 'function';
+  if (canCompress) writeFileSync(staleOldPath + '.zst', zlib.zstdCompressSync(oldHistory));
+  writeFileSync(longFile, oldHistory);
+  writeFileSync(path.join(sessions, 'rollout-' + nested + '.jsonl'), jsonl(header(nested, fork, 5)));
+  writeFileSync(path.join(sessions, 'rollout-' + empty + '.jsonl'), jsonl(header(empty, parent, 2)));
+  execFileSync('/usr/bin/sqlite3', [path.join(home, 'state_5.sqlite'), `
+    CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT);
+    INSERT INTO threads VALUES ('${parent}', '${parentFile}'), ('${fork}', '${forkFile}'), ('${old}', '${staleOldPath}');
+  `]);
+
+  const source = path.join(home, 'Probe.swift');
+  const binary = path.join(home, 'probe');
+  writeFileSync(source, `
+import Foundation
+
+@main
+struct Probe {
+    static func main() async throws {
+        let home = URL(fileURLWithPath: CommandLine.arguments[1])
+        let reader = SessionUsage(home)
+        let parent = try await reader.read(UUID(uuidString: "${parent}")!)
+        let child = try await reader.read(UUID(uuidString: "${fork}")!)
+        let nested = try await reader.read(UUID(uuidString: "${nested}")!)
+        let empty = try await reader.read(UUID(uuidString: "${empty}")!)
+        let long = try await reader.read(UUID(uuidString: "${long}")!)
+        precondition(long?.used == 480 && long?.model == "parent-model" && long?.streaming == false)
+        if ${canCompress} {
+            let archived = try await reader.read(UUID(uuidString: "${old}")!)
+            precondition(archived?.used == 480 && archived?.cachePercent == 50 && archived?.streaming == false)
+            let activeURL = home.appendingPathComponent("sessions/rollout-${old}.jsonl")
+            try Data(CommandLine.arguments[3].utf8).write(to: activeURL)
+            let reopened = try await reader.read(UUID(uuidString: "${old}")!)
+            precondition(reopened?.used == 300)
+        }
+        precondition(parent?.used == 600 && parent?.limits.count == 1)
+        precondition(child?.used == 200 && child?.model == "parent-model")
+        precondition(child?.cachePercent == 50 && child?.streaming == false && child?.limits.isEmpty == true)
+        precondition(nested?.used == 200 && empty == nil)
+
+        let file = try FileHandle(forWritingTo: URL(fileURLWithPath: CommandLine.arguments[2]))
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(CommandLine.arguments[3].utf8))
+        try file.close()
+        let local = try await reader.read(UUID(uuidString: "${fork}")!)
+        precondition(local?.used == 300 && local?.limits.count == 1)
+        print("fork usage passed")
+    }
+}
+`);
+  const decoder = fileURLToPath(new URL('../vendor/zstd/', import.meta.url));
+  const object = path.join(home, 'zstd.o');
+  const sources = ['CodexSessionUsage', 'CodexRolloutReader']
+    .map(name => fileURLToPath(new URL('../installer/macos/Codex/' + name + '.swift', import.meta.url)));
+  execFileSync('/usr/bin/xcrun', ['clang', '-O2', '-c', path.join(decoder, 'zstddeclib.c'), '-o', object]);
+  execFileSync('/usr/bin/xcrun', ['swiftc', '-I', decoder, ...sources, source, object, '-o', binary]);
+  assert.equal(execFileSync(binary, [home, forkFile, jsonl(usage(7, 300))], { encoding: 'utf8' }).trim(), 'fork usage passed');
+});

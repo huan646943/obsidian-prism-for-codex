@@ -8,6 +8,7 @@
     let placementFrame = 0;
     const cardResizeObserver = new ResizeObserver(scheduleStatisticsPlacement);
     const contextSkin = `
+      :host([hidden]) { display: none !important; }
       #context-card[popover] {
         /* A discrete display transition can keep drawing the card after it leaves the top layer. */
         transition: none !important;
@@ -105,6 +106,20 @@
       }
     }
 
+    function watchStatisticsRender(getSnapshot) {
+      const previous = window.__agPulseExternalBridge;
+      function onRender(event) {
+        if (event?.event === 'render' && event.data && event.data === getSnapshot()) event.host.hidden = false;
+        previous?.(event);
+      }
+      window.__agPulseExternalBridge = onRender;
+      return () => {
+        if (window.__agPulseExternalBridge !== onRender) return;
+        if (previous) window.__agPulseExternalBridge = previous;
+        else delete window.__agPulseExternalBridge;
+      };
+    }
+
     function activeStatistics() {
       const bar = getTelemetry()?.getPrimaryBar();
       const button = bar?.shadowRoot?.querySelector(statisticsButton + '[aria-expanded="true"]');
@@ -192,6 +207,6 @@
       else card.style.removeProperty('visibility');
     }
     return { prepareContextButton, activeStatistics, closeStatistics, onStatisticsKey, onStatisticsOutside,
-      parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement };
+      parkStatisticsCard, syncStatisticsPlacement, scheduleStatisticsPlacement, clearStatisticsPlacement, watchStatisticsRender };
   };
 })();

@@ -104,3 +104,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Zstandard decoder
+
+Prism for Codex uses the [Zstandard v1.5.7](https://github.com/facebook/zstd/tree/v1.5.7) single-file decoder to read older local session logs. The source is generated with upstream's `build/single_file_libs/create_single_file_decoder.sh` script. The decoder is distributed under the [BSD 3-Clause License](./vendor/zstd/LICENSE), copyright Meta Platforms, Inc. and affiliates.

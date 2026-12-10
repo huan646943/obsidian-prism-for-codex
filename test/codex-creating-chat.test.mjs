@@ -881,6 +881,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: keyboardCode, windowsVirtualKeyCode: code });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: keyboardCode, windowsVirtualKeyCode: code });
   };
+  const reportZeroUsage = () => evaluate(`(() => {
+    const prism = window.__codexPrism;
+    prism.update(prism.currentConversation(), { fill: 0, window: 475000, used: 0, limits: [] });
+  })()`);
+  await reportZeroUsage();
+  await waitFor(`(${context})?.getClientRects().length > 0`, 'a reported zero is displayed');
+  assert.equal(await evaluate(`(${context}).querySelector('#context-percent').textContent`), '0%');
   const position = await evaluate(`(() => { const r = (${context}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...position });
   await delay(260);
@@ -1254,6 +1261,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     document.querySelector('main [data-prism-codex-pets]'))`), true,
   'the same rig returns when focus moves to the main composer');
   await evaluate(`document.getElementById('fixture-side-chat').remove()`);
+  await reportZeroUsage();
+  await waitFor(`(${context})?.getClientRects().length > 0`, 'the main chat has usage after returning from the side chat');
   const rightSideClear = `(() => {
     const stage = document.querySelector('[data-prism-codex-pets]');
     const actor = stage.querySelector('.ag-v2-mascot-actor');
@@ -1341,17 +1350,18 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate('narrowCard.hidden'), true, 'Escape works in the compact layout');
   await evaluate('main.style.width = ""; fixture.scene("waiting")');
   await delay(140);
-  await evaluate(`window.waitingContext = (${context}); waitingContext.focus(); fixture.commit();`);
+  const statsVisible = `Boolean((${context})?.getRootNode().host.getClientRects().length)`;
+  assert.equal(await evaluate(statsVisible), false, 'pending first message has no stats controls or footer space');
+  await evaluate(`window.waitingContext = (${context}); fixture.commit();`);
   await delay(140);
-  assert.equal(await evaluate(`(${context}) === waitingContext && waitingContext.getRootNode().activeElement === waitingContext`), true, 'the waiting button survives allocation of the real chat ID');
-  const before = await getWidth();
+  assert.equal(await evaluate(`(${context}) === waitingContext && !(${statsVisible})`), true,
+    'assigning the chat ID leaves statistics hidden until usage arrives');
   await evaluate(`window.__codexPrism.update('11111111-2222-4333-8444-555555555555', {
     model:'GPT test', fill:.05, window:475000, used:23750, cachePercent:98.9, limits:[{minutes:10080,usedPercent:30}] });`);
-  await delay(140);
+  await waitFor(statsVisible, 'first usage reveals both stats controls');
   assert.equal(await evaluate(`(${context}).querySelector('#context-percent').textContent`), '5%');
   assert.equal(await evaluate(`(${context}).querySelector('#context-ring').style.getPropertyValue('--used-angle')`), '18deg');
   assert.equal(await evaluate(`(${cache}).querySelector('#cache-rate').textContent`), '98.9%');
-  assert.equal(await getWidth(), before, 'first usage and model data do not resize the button');
   await evaluate(`(() => {
     const model = document.querySelector('button[data-selected-reasoning-effort]');
     const wrapper = model.parentElement, replacement = wrapper.cloneNode(true);
@@ -1456,6 +1466,32 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await key('Escape', 27);
   assert.equal(await evaluate(`sharedCard.hidden && (${context}).getRootNode().activeElement === (${context})`), true,
     'Escape closes a shared card and returns focus to the last trigger');
+  const vialState = 'window.__agCsPulseBridgeInst.getDebugState()';
+  await evaluate(`new Promise((resolve, reject) => {
+    const closeAt = performance.now();
+    function settled() {
+      const debug = ${vialState};
+      if (!debug.rafActive && !debug.cardOpen) return resolve(true);
+      if (performance.now() - closeAt > 3000) return reject(new Error('closed vial did not stop'));
+      requestAnimationFrame(settled);
+    }
+    settled();
+  })`);
+  const waveBefore = await evaluate(`${vialState}.vialDebug.waveEnergy`);
+  await evaluate(`(${context}).click()`);
+  const waveAfter = await evaluate(`new Promise(resolve => {
+    const opened = performance.now();
+    let peak = 0;
+    function sample() {
+      const debug = ${vialState};
+      peak = Math.max(peak, debug.vialDebug?.waveEnergy ?? 0);
+      if (performance.now() - opened > 220) return resolve(peak);
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  })`);
+  assert.ok(waveAfter > waveBefore, 'opening the same vial again gives its liquid a new impulse');
+  await key('Escape', 27);
   assert.equal(await evaluate('firstSidebarOrbit === document.querySelector("[data-loading-indicator]").getAnimations({subtree:true})[0]'), true,
     'opening, transferring, and closing statistics preserves the answering animation');
   await evaluate('fixture.sidebarRunning("two", false)');
@@ -1498,8 +1534,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await send('Emulation.setEmulatedMedia', { features: [] });
   await evaluate(`fixture.commit('99999999-9999-4999-8999-999999999999')`);
   await delay(100);
-  assert.deepEqual(await evaluate(`({ hidden:(${card}).hidden, usage:(${context}).querySelector('#context-percent').textContent })`),
-    { hidden: true, usage: '\u2014' }, 'switching chats clears the previous usage and pinned detail');
+  assert.deepEqual(await evaluate(`({ hidden:(${card}).hidden, stats:${statsVisible}, usage:(${context}).querySelector('#context-percent').textContent })`),
+    { hidden: true, stats: false, usage: '\u2014' }, 'switching chats hides the previous usage and pinned detail');
+  assert.equal(await evaluate(`window.__codexPrism.update('11111111-2222-4333-8444-555555555555', {
+    fill:.05, window:475000, used:23750, limits:[] })`), false, 'late responses from the other chat are ignored');
+  assert.equal(await evaluate(statsVisible), false);
 
   const trigger = `document.querySelector('[data-prism-codex-settings-trigger]')`;
   const dialog = `document.getElementById('prism-codex-settings')`;
