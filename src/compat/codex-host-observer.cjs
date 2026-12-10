@@ -1,5 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 (() => {
+  // @host-compat The page-sidebar marker can identify the entire shell.
+  const pageSidebar = '[data-app-shell-page-sidebar]';
+  const leftPanel = '[data-app-shell-left-panel-appearance]';
+  const sidebarNavigation = '[data-sidebar-navigation-root]';
+  const usageTrack = 'path[stroke="var(--color-usage-meter-track)"]';
+  globalThis.__codexPrismSidebar = {
+    navigation: sidebarNavigation,
+    usageTrack,
+    findPanel(scope) {
+      const shell = scope?.matches?.(pageSidebar) ? scope : scope?.querySelector(pageSidebar);
+      if (!shell) return null;
+      return shell.querySelector(leftPanel)
+        ?? (shell.matches('[data-app-shell-frame]') ? shell.querySelector(sidebarNavigation) : shell);
+    },
+  };
   const portalAttribute = 'data-above-composer-conversation-id';
   const selectedAttribute = 'data-app-action-sidebar-thread-selected';
   const threadAttribute = 'data-app-action-sidebar-thread-id';
@@ -24,6 +39,8 @@
   globalThis.__codexPrismInputHot = inputHot;
 
   globalThis.__codexPrismObserveHost = ({ getHost, hostAnchors, threadSelector, editorSelector, refresh }) => {
+    const sidebarRoots = `${hostAnchors}, ${leftPanel}, ${sidebarNavigation}`;
+    const sidebarDockAnchors = `${sidebarRoots}, ${usageTrack}`;
     let frame = 0;
     let candidate = null;
     let deferred;
@@ -54,8 +71,12 @@
         return record.attributeName !== 'data-app-action-sidebar-thread-id' || record.target.matches(threadSelector);
       }
       if (record.target.closest?.('[data-app-navigation-rail]')) return true;
-      return [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === Node.ELEMENT_NODE &&
-        (node.matches(hostAnchors) || node.querySelector(hostAnchors)));
+      const insideSidebar = record.target.closest?.(sidebarNavigation);
+      return [...record.addedNodes, ...record.removedNodes].some(node => {
+        if (node.nodeType !== Node.ELEMENT_NODE) return false;
+        const anchors = insideSidebar ? sidebarDockAnchors : sidebarRoots;
+        return node.matches(anchors) || node.querySelector(anchors);
+      });
     });
 
     function identifySwitch(records) {

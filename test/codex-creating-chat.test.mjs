@@ -1570,6 +1570,62 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   assert.equal(await evaluate(`(${trigger}).parentElement.matches('[data-app-shell-page-sidebar]') && document.activeElement === (${trigger})`), true,
     'a hidden rail yields to the single focusable fallback');
   await evaluate(`document.querySelector('[data-app-navigation-rail]').hidden = false; fixtureQuota(true); window.__codexPrism.refresh()`);
+  await evaluate(`(() => {
+    const sidebar = document.querySelector('aside[data-app-shell-page-sidebar]');
+    const rail = sidebar.querySelector('[data-app-navigation-rail]');
+    const quota = rail.querySelector('[data-fixture-quota]');
+    const frame = document.createElement('div');
+    frame.setAttribute('data-app-shell-frame', '');
+    frame.setAttribute('data-app-shell-page-sidebar', '');
+    sidebar.before(frame);
+    sidebar.removeAttribute('data-app-shell-page-sidebar');
+    sidebar.setAttribute('data-app-shell-left-panel-appearance', '');
+    sidebar.style.cssText = 'position:absolute;top:0;left:0;width:180px;z-index:10';
+    frame.append(sidebar, document.querySelector('main'));
+    rail.hidden = true;
+    const navigation = document.createElement('div');
+    navigation.setAttribute('data-sidebar-navigation-root', '');
+    navigation.append(...sidebar.querySelectorAll('[data-app-action-sidebar-thread-row]'));
+    const footer = document.createElement('div');
+    footer.style.cssText = 'display:flex;align-items:center;gap:4px';
+    footer.append(quota);
+    navigation.append(footer);
+    sidebar.append(navigation);
+    const observe = MutationObserver.prototype.observe;
+    try {
+      MutationObserver.prototype.observe = function(target, options) {
+        if (options.attributeFilter?.includes('data-loading-indicator')) window.fixtureObservedSidebar = target;
+        return observe.call(this, target, options);
+      };
+      window.__codexPrism.refresh();
+    } finally { MutationObserver.prototype.observe = observe; }
+  })()`);
+  assert.equal(await evaluate(`(() => {
+    const entry = (${trigger}), quota = (${railQuota});
+    const nav = document.querySelector('[data-sidebar-navigation-root]');
+    const a = entry.getBoundingClientRect(), b = quota.getBoundingClientRect();
+    return entry === samePrismEntry && entry.nextElementSibling === quota && a.right < b.left &&
+      Math.abs(a.top - b.top) < 1 && fixtureObservedSidebar === nav;
+  })()`), true, 'new shell docks settings in the native footer and observes only navigation');
+  await evaluate(`(() => {
+    const sidebar = document.querySelector('[data-app-shell-left-panel-appearance]');
+    const frame = sidebar.parentElement, main = frame.querySelector('main');
+    const rail = sidebar.querySelector('[data-app-navigation-rail]');
+    const navigation = sidebar.querySelector('[data-sidebar-navigation-root]');
+    rail.querySelector('[data-fixture-usage-slot]').append(navigation.querySelector('[data-fixture-quota]'));
+    sidebar.append(...navigation.querySelectorAll('[data-app-action-sidebar-thread-row]'));
+    navigation.remove();
+    sidebar.removeAttribute('data-app-shell-left-panel-appearance');
+    sidebar.setAttribute('data-app-shell-page-sidebar', '');
+    sidebar.style.removeProperty('position');
+    sidebar.style.removeProperty('top');
+    sidebar.style.removeProperty('left');
+    sidebar.style.removeProperty('width');
+    sidebar.style.removeProperty('z-index');
+    frame.replaceWith(sidebar, main);
+    rail.hidden = false;
+    window.__codexPrism.refresh();
+  })()`);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 640, deviceScaleFactor: 1, mobile: false });
   for (const theme of ['light', 'dark']) {
     await evaluate(`document.documentElement.setAttribute('data-theme', '${theme}')`);
@@ -3497,6 +3553,43 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 282`,
       'resizing the sidebar extends the softening to its new edge');
     await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.removeProperty('width')`);
+    await evaluate(`(() => {
+      const frame = document.querySelector('[data-prism-wallpaper-frame]');
+      const sidebar = frame.querySelector('[data-app-shell-page-sidebar]');
+      sidebar.removeAttribute('data-app-shell-page-sidebar');
+      sidebar.setAttribute('data-app-shell-left-panel-appearance', '');
+      sidebar.style.width = '205px';
+      frame.setAttribute('data-app-shell-page-sidebar', '');
+      window.__codexPrism.refresh();
+    })()`);
+    await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 247`,
+      'the combined shell measures only its real left panel');
+    await evaluate(`(() => {
+      const frame = document.querySelector('[data-prism-wallpaper-frame]');
+      window.fixtureDetachedSidebar = frame.querySelector('[data-app-shell-left-panel-appearance]');
+      fixtureDetachedSidebar.remove();
+      frame.setAttribute('data-app-shell-sidebar-open', 'false');
+    })()`);
+    await waitFor(`getComputedStyle(document.querySelector('${wallpaper}')).getPropertyValue('--prism-wallpaper-sidebar-width').trim() === '0px'`,
+      'removing the left panel clears its measured width');
+    await evaluate(`(() => {
+      const frame = document.querySelector('[data-prism-wallpaper-frame]');
+      const reopened = fixtureDetachedSidebar.cloneNode(false);
+      reopened.append(...fixtureDetachedSidebar.childNodes);
+      frame.prepend(reopened);
+      frame.setAttribute('data-app-shell-sidebar-open', 'true');
+    })()`);
+    await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 247`,
+      'recreating the left panel restores its measured edge without changing the composer');
+    await evaluate(`(() => {
+      const frame = document.querySelector('[data-prism-wallpaper-frame]');
+      const sidebar = frame.querySelector('[data-app-shell-left-panel-appearance]');
+      sidebar.style.removeProperty('width');
+      frame.removeAttribute('data-app-shell-page-sidebar');
+      sidebar.removeAttribute('data-app-shell-left-panel-appearance');
+      sidebar.setAttribute('data-app-shell-page-sidebar', '');
+      window.__codexPrism.refresh();
+    })()`);
     await openWallpaper();
     await setWallpaperSlider('blur', 4);
     await waitFor(`getComputedStyle(document.querySelector('${leftEdge}')).backdropFilter === 'blur(10px)'`,

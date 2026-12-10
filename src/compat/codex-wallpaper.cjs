@@ -554,7 +554,7 @@
         document.documentElement.toggleAttribute('data-prism-window-scope', Boolean(frame));
       }
       syncWorkspace();
-      const nextSidebar = frame?.querySelector('[data-app-shell-page-sidebar]');
+      const nextSidebar = root.__codexPrismSidebar.findPanel(frame);
       if (!frameChanged && nextSidebar === sidebar && surface === tintSurface) return;
       sidebarSize.disconnect();
       sidebar = nextSidebar;
@@ -736,7 +736,7 @@
     motionPreference.addEventListener('change', client.syncVideoPlayback);
     void sync();
     return {
-      syncWorkspace,
+      syncLayout: syncFrame,
       setAnswering(next) {
         if (answering === next) return;
         answering = next;

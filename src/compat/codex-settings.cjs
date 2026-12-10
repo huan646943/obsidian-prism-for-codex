@@ -173,7 +173,6 @@
   // @host-compat Codex navigation rail, separate from the project and chat list.
   const navigationRail = '[data-app-navigation-rail]';
   const settingsTrigger = '[data-prism-codex-settings-trigger]';
-  const usageTrack = 'path[stroke="var(--color-usage-meter-track)"]';
   const usageLabels = ['Usage', '用量', 'Utilisation'];
   const extraNavigation = '[data-app-navigation-rail] :is([data-sidebar-destination="builtin:automations"],[data-sidebar-destination="builtin:customize"],[data-sidebar-destination="builtin:sites"],[data-sidebar-destination="builtin:pull-requests"])';
   const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
@@ -581,30 +580,36 @@
           .find(option => option.dataset.agCsVal === before)?.focus();
       }
     }
-    function syncSettingsEntry(sidebar) {
-      if (!sidebar) return;
-      const candidate = sidebar.querySelector(navigationRail);
+    function syncSettingsEntry(shell, sidebar, navigation) {
+      const candidate = shell?.querySelector(navigationRail);
       const rail = candidate?.checkVisibility({ visibilityProperty: true }) ? candidate : null;
-      // A localized title and a native usage-ring track both exist on the app rail.
-      const quota = rail?.querySelector(usageTrack)?.closest('button[aria-haspopup="menu"]') ??
-        [...rail?.querySelectorAll('button[aria-haspopup="menu"][aria-label]') || []]
+      const usageScope = rail ?? navigation;
+      const quota = usageScope?.querySelector(root.__codexPrismSidebar.usageTrack)?.closest('button[aria-haspopup="menu"]') ??
+        [...usageScope?.querySelectorAll('button[aria-haspopup="menu"][aria-label]') || []]
           .find(control => usageLabels.includes(control.getAttribute('aria-label')));
-      const parent = quota?.parentElement || rail || sidebar;
+      const parent = quota?.parentElement ?? rail ?? navigation ?? sidebar;
+      if (!parent) {
+        button.remove();
+        return;
+      }
       const focused = document.activeElement === button;
       if (button.parentElement !== parent || (quota && button.nextElementSibling !== quota)) {
-        for (const clone of sidebar.querySelectorAll(settingsTrigger)) if (clone !== button) clone.remove();
-        parent.insertBefore(button, quota || null);
+        for (const clone of shell.querySelectorAll(settingsTrigger)) if (clone !== button) clone.remove();
+        parent.insertBefore(button, quota ?? null);
         if (focused && !button.disabled) button.focus({ preventScroll: true });
       }
-      button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail));
+      button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail || quota));
     }
     const sidebarRunning = root.__codexPrismCreateSidebarRunning(wallpaper.setBackgroundTask);
     function sync() {
-      const sidebar = document.querySelector('[data-app-shell-page-sidebar]');
-      sidebarRunning.sync(sidebar);
-      syncSettingsEntry(sidebar);
+      const shell = document.querySelector('[data-app-shell-page-sidebar]');
+      const sidebar = root.__codexPrismSidebar.findPanel(shell);
+      const navigationSelector = root.__codexPrismSidebar.navigation;
+      const navigation = sidebar?.matches(navigationSelector) ? sidebar : sidebar?.querySelector(navigationSelector);
+      sidebarRunning.sync(navigation ?? sidebar);
+      syncSettingsEntry(shell, sidebar, navigation);
       if (sidebar && !dialog.isConnected) document.body?.append(dialog);
-      syncNavigation(sidebar);
+      syncNavigation(shell);
       const warning = isWarning();
       if (warning !== button.disabled) {
         button.disabled = warning;
@@ -654,7 +659,7 @@
       get, getLang, sync, render,
       getQuotaLabel: () => quotaLabels[getLang()] ?? quotaLabels.en,
       syncWallpaperSurface: wallpaper.setSurface,
-      syncWallpaperWorkspace: wallpaper.syncWorkspace,
+      syncWallpaperWorkspace: wallpaper.syncLayout,
       syncWallpaperAnswering: wallpaper.setAnswering,
       applyPresentation() {
         syncNavigation(button.closest('[data-app-shell-page-sidebar]'));
