@@ -48,7 +48,9 @@ html[data-theme=light] [data-composer-surface-overflow]{--fixture-composer-fill:
 .icon-xs{width:12px;height:12px}
 aside[data-app-shell-page-sidebar]{position:absolute;left:0;top:0;width:180px;z-index:10}
 [data-fixture-usage-slot]{display:flex;flex-direction:column;align-items:center;width:36px;gap:8px;margin:6px 8px;}
-[data-fixture-quota]{appearance:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:transparent;color:#4285f4;cursor:pointer}
+:root{--color-usage-meter-fill:#68696a}
+:root[data-theme=dark]{--color-usage-meter-fill:#a3a7b0}
+[data-fixture-quota]{appearance:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--color-usage-meter-fill);cursor:pointer}
 [data-fixture-quota] svg{width:24px;height:24px;}
 [data-fixture-quota] span{position:absolute;font-size:10px;}
 [data-app-action-sidebar-thread-row]{display:flex;justify-content:space-between;padding:5px 8px;line-height:20px;box-sizing:border-box}
@@ -1551,7 +1553,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const ring = getComputedStyle(entry, '::before');
     return {
       shape: [a.width, a.height, getComputedStyle(entry).borderRadius, mark?.width, mark?.height],
-      ring: [ring.borderRadius, ring.borderWidth, ring.pointerEvents],
+      ring: [a.width - parseFloat(ring.left) - parseFloat(ring.right), ring.borderRadius, ring.boxShadow.includes('1.78px'), ring.pointerEvents],
       usesInstallerArt: icon?.tagName === 'IMG' && icon.src === ${JSON.stringify(iconUrl)},
       aligned: Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 1,
       gap: Math.round(b.top - a.bottom),
@@ -1562,7 +1564,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       decorative: entry.firstElementChild.getAttribute('aria-hidden') === 'true' && !entry.textContent,
     };
   })()`;
-  const expectedRail = { shape: [36, 36, '50%', 24, 24], ring: ['50%', '1px', 'none'],
+  const expectedRail = { shape: [36, 36, '50%', 18, 18], ring: [24, '50%', true, 'none'],
     usesInstallerArt: true, aligned: true, gap: 8, sibling: true, count: 1, type: 'dialog', accessible: true, decorative: true };
   assert.deepEqual(await evaluate(railGeometry), expectedRail, 'settings docks above the native quota ring with the installer icon');
   await click(railQuota);
@@ -1675,16 +1677,33 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     const mark = await evaluate(`(() => {
       const icon = (${trigger}).querySelector('[data-prism-codex-settings-icon]');
       const r = icon.getBoundingClientRect();
-      return { x: Math.round(r.left), y: Math.round(r.top), loaded: icon.complete && icon.naturalWidth > 0,
+      return { x: Math.round(r.left), y: Math.round(r.top), size: r.width, loaded: icon.complete && icon.naturalWidth > 0,
         animations: icon.getAnimations().length };
     })()`);
     assert.equal(mark.loaded, true, 'the installer icon loads in ' + theme);
     assert.equal(mark.animations, 0);
-    const rgba = await pixels(mark.x, mark.y, 24, 24);
+    const rgba = await pixels(mark.x, mark.y, mark.size, mark.size);
     const colors = Array.from({ length: rgba.length / 4 }, (_, index) => rgba.slice(index * 4, index * 4 + 3));
     assert.ok(colors.some(([red, green, blue]) => red > 225 && green > 225 && blue > 225), 'white facet is visible in ' + theme);
     assert.ok(colors.some(([red, green, blue]) => red > 210 && green > 140 && blue < 100), 'yellow facet is visible in ' + theme);
     assert.ok(colors.some(([red, green, blue]) => red > 165 && green < 118 && blue < 118), 'red facet is visible in ' + theme);
+    const target = await evaluate(`(() => {
+      const rect = (${trigger}).getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    })()`);
+    const ringColors = await evaluate(`[
+      getComputedStyle((${trigger}), '::before').color,
+      getComputedStyle((${railQuota}).querySelector('path')).stroke
+    ]`);
+    assert.equal(ringColors[0], ringColors[1], 'the ring matches native usage color in ' + theme);
+    assert.equal(ringColors[0], theme === 'dark' ? 'rgb(163, 167, 176)' : 'rgb(104, 105, 106)');
+    const outside = await pixels(target.x - 15, target.y, 1, 1);
+    const edge = await pixels(target.x - 11, target.y, 1, 1);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...target });
+    await delay(160);
+    assert.deepEqual(await pixels(target.x - 15, target.y, 1, 1), outside, 'hover leaves the area outside the 24 px ring clear in ' + theme);
+    assert.deepEqual(await pixels(target.x - 11, target.y, 1, 1), edge, 'hover retains the shared ring color in ' + theme);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 205, y: 178 });
     if (process.env.PRISM_TEST_SETTINGS_RAIL_PREFIX) {
       const bounds = await evaluate(`(() => {
         const first = (${trigger}).getBoundingClientRect(), last = (${railQuota}).getBoundingClientRect();
@@ -1695,9 +1714,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     }
   }
   await send('Emulation.clearDeviceMetricsOverride');
+  await key('Tab', 9);
   await evaluate(`(${trigger}).focus()`);
   assert.equal(await evaluate(`document.activeElement === (${trigger})`), true);
-  assert.equal(await evaluate(`getComputedStyle(${trigger}).borderRadius`), '50%', 'the keyboard outline follows the circular button');
+  assert.equal(await evaluate(`(() => {
+    const focus = getComputedStyle((${trigger}), '::before');
+    return focus.borderRadius === '50%' && focus.outlineWidth === '2px';
+  })()`), true, 'keyboard navigation retains a visible circular focus indicator');
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   assert.equal(await evaluate(`(${dialog})?.open || false`), true, 'keyboard opens Prism settings');

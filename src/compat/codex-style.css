@@ -458,21 +458,20 @@ html[data-ag-cs-chat-font] :is([data-turn-response], [data-user-message-bubble],
 [data-prism-codex-settings-trigger] {
   appearance: none; position: relative; flex: 0 0 auto; align-self: flex-start; display: inline-grid; place-items: center;
   inline-size: 36px; block-size: 36px; margin: 4px 8px; padding: 0; border: 0; border-radius: 50%;
-  color: var(--color-token-text-secondary, var(--prism-secondary)); cursor: pointer; transition: none;
+  color: var(--color-usage-meter-fill, var(--color-token-text-secondary, var(--prism-secondary))); cursor: pointer; transition: none;
 }
 [data-prism-codex-settings-trigger]::before {
-  content: ""; position: absolute; inset: 4px; border: 1px solid currentColor;
-  border-radius: inherit; opacity: .46; pointer-events: none;
+  content: ""; position: absolute; inset: 6px; box-shadow: inset 0 0 0 1.78px currentColor;
+  border-radius: inherit; pointer-events: none;
 }
 [data-prism-codex-settings-docked] { align-self: center; margin: 0; }
 [data-prism-codex-settings-icon] {
-  display: block; inline-size: 24px; block-size: 24px; pointer-events: none;
+  display: block; inline-size: 18px; block-size: 18px; pointer-events: none;
 }
-[data-prism-codex-settings-trigger]:is(:hover, :active):not(:disabled) { background: var(--prism-pill); }
 [data-prism-codex-settings-trigger]:disabled { opacity: .45; cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-ag-cs-motion="off"]) [data-prism-codex-settings-trigger] {
-    transition: background-color .14s ease, color .14s ease, transform .12s cubic-bezier(.2,.7,.3,1);
+    transition: transform .12s cubic-bezier(.2,.7,.3,1);
   }
   html:not([data-ag-cs-motion="off"]) [data-prism-codex-settings-trigger]:active:not(:disabled) {
     transform: translateY(1px) scale(.94);
@@ -549,7 +548,7 @@ html[data-codex-os="darwin"][data-codex-window-chrome="native"]:has(#prism-codex
   background: transparent; color: var(--secondary-foreground); cursor: pointer;
 }
 #prism-codex-settings > header button:hover { background: var(--settings-control); color: var(--foreground); }
-#prism-codex-settings :focus-visible, [data-prism-codex-settings-trigger]:focus-visible { outline: 2px solid var(--prism-accent); outline-offset: 2px; }
+#prism-codex-settings :focus-visible { outline: 2px solid var(--prism-accent); outline-offset: 2px; }
 #prism-codex-settings :disabled { cursor: default; }
 #prism-codex-settings :is(.ag-cs-settings-subhead, .ag-cs-preset-label) { color: var(--prism-secondary); }
 #prism-codex-settings > div,
@@ -686,7 +685,8 @@ html[data-ag-cs-theme="light"] #prism-codex-settings {
   background: var(--settings-selected); color: var(--settings-selected-ink);
   border-color: transparent; box-shadow: none;
 }
-[data-prism-codex-settings-trigger]:focus-visible { outline-color: currentColor; }
+[data-prism-codex-settings-trigger]:focus-visible { outline: 0; }
+[data-prism-codex-settings-trigger]:focus-visible::before { outline: 2px solid currentColor; outline-offset: 2px; }
 #prism-codex-settings #ag-cs-settings-sec [role="group"][data-ui-kind="switch"] > button {
   padding: 0; background: none; box-shadow: none;
 }
