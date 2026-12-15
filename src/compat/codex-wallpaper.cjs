@@ -84,6 +84,8 @@
     de: 'Lokale Bilder und stumme MP4/WebM-Videos in Schleife. Im Energiesparmodus pausiert das Video, während Codex antwortet.',
     tr: 'Yerel görseller ve sessiz döngüde MP4/WebM video. Güç tasarrufu modu, Codex yanıt verirken videoyu duraklatır.',
   };
+  // @host-compat Codex marks the fade directly on newer shells.
+  const titleFade = ':is([data-app-shell-fade], [data-app-shell-main-content-layout] [class~="opacity-(--app-shell-content-fade-opacity,1)"])';
   const uiStyles = `
     [data-prism-codex-surface] > #ag-prism-wallpaper-root { position: absolute; background: var(--prism-wallpaper-base, var(--prism-content)); }
     :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) { --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%); }
@@ -195,18 +197,14 @@
         color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
         color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
     }
-    /* Codex scrolls the transcript behind its titlebar and paints a separate fade over it.
-       A class selector inside an unanchored :has() restyles the whole shell on every host class change. */
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
-      [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ [data-prism-codex-surface="conversation"],
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
-      [class~="opacity-(--app-shell-content-fade-opacity,1)"] ~ * [data-prism-codex-surface="conversation"] {
+    /* Pair the fade and transcript cutoff only in the pane that contains the conversation. */
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade} ~ [data-prism-codex-surface="conversation"],
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade} ~ * [data-prism-codex-surface="conversation"] {
       --prism-wallpaper-titlebar-overlap: max(0px, calc(
         var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
       ));
     }
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-app-shell-main-content-layout]
-      [class~="opacity-(--app-shell-content-fade-opacity,1)"]:has(~ [data-prism-codex-surface="conversation"], ~ * [data-prism-codex-surface="conversation"]) {
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade}:has(~ [data-prism-codex-surface="conversation"], ~ * [data-prism-codex-surface="conversation"]) {
       background-image: none;
     }
     html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-codex-surface="conversation"]

@@ -3553,10 +3553,11 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       group.append(surface);
       Object.assign(group.style, { position: 'relative', height: '100%' });
       const fade = document.createElement('div');
+      fade.id = 'fixture-titlebar-fade';
       fade.className = 'opacity-(--app-shell-content-fade-opacity,1)';
       Object.assign(fade.style, { position: 'absolute', inset: '0 0 auto', zIndex: '20', pointerEvents: 'none' });
       const style = document.createElement('style');
-      style.textContent = ':where(#fixture-titlebar-group > div:first-of-type) { height: 58px; background-image: linear-gradient(#fffffff2, transparent); }';
+      style.textContent = ':where(#fixture-titlebar-fade, #fixture-right-fade) { height: 58px; background-image: linear-gradient(#fffffff2, transparent); }';
       const scroll = document.createElement('div');
       scroll.id = 'fixture-titlebar-scroll';
       scroll.setAttribute('data-app-action-timeline-scroll', '');
@@ -3581,32 +3582,65 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       return { x: Math.round(box.left + 252), y: Math.round(box.top), scrollTop: scroll.scrollTop };
     })()`);
     assert.equal(titlebarFixture.scrollTop, 25, 'the transcript can still scroll behind the titlebar cutoff');
-    const titlebarFade = '#fixture-titlebar-group > [class~="opacity-(--app-shell-content-fade-opacity,1)"]';
+    const titlebarFade = '#fixture-titlebar-fade';
     const titlebarScrollable = '#fixture-titlebar-scroll';
     const titlebarMarker = "document.getElementById('fixture-titlebar-marker')";
-    for (const theme of ['light', 'dark']) {
-      await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
-      await waitFor(`document.documentElement.dataset.agCsTheme === '${theme}'`, 'the titlebar follows the active theme');
-      assert.equal(await cssValue(titlebarFade, 'background-image'), 'none', 'the titlebar shows the wallpaper without a separate tint');
-      assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'inset(46px 0px 0px)', 'the header clips the transcript paint');
-      const { x, y } = titlebarFixture;
-      assert.deepEqual(await pixels(x, y + 60, 1, 1), [255, 0, 255, 255], 'the scrolled transcript is fully visible below the titlebar');
-      const clipped = await pixels(x, y + 20, 1, 1);
-      await evaluate(`(${titlebarMarker}).style.visibility = 'hidden'`);
-      assert.deepEqual(await pixels(x, y + 20, 1, 1), clipped, 'the transcript contributes no pixels behind the titlebar');
-      await evaluate(`(${titlebarMarker}).style.removeProperty('visibility')`);
+    for (const layout of ['legacy', 'modern']) {
+      if (layout === 'modern') {
+        await evaluate(`(() => {
+          const group = document.getElementById('fixture-titlebar-group');
+          const shell = group.parentElement;
+          shell.removeAttribute('data-app-shell-main-content-layout');
+          shell.setAttribute('data-app-shell-workspace-layout', '');
+          Object.assign(shell.style, { position: 'relative', isolation: 'isolate', height: '100%' });
+          const fade = group.querySelector('#fixture-titlebar-fade');
+          fade.className = '';
+          fade.setAttribute('data-app-shell-fade', '');
+          const focusArea = document.createElement('div');
+          focusArea.setAttribute('data-app-shell-focus-area', 'main');
+          focusArea.style.height = '100%';
+          const surface = group.querySelector('[data-prism-codex-surface="conversation"]');
+          surface.before(focusArea);
+          focusArea.append(surface);
+          const side = document.createElement('aside');
+          side.setAttribute('data-app-shell-tab-panel-controller', 'right');
+          Object.assign(side.style, { position: 'absolute', inset: '0 0 auto auto', width: '80px' });
+          const sideFade = document.createElement('div');
+          sideFade.id = 'fixture-right-fade';
+          sideFade.setAttribute('data-app-shell-fade', '');
+          side.append(sideFade, document.createElement('div'));
+          group.append(side);
+        })()`);
+        assert.match(await cssValue('#fixture-right-fade', 'background-image'), /^linear-gradient/,
+          'a separate right-pane fade retains its native painting');
+      }
+      for (const theme of ['light', 'dark']) {
+        await evaluate(`document.documentElement.dataset.theme = '${theme}'`);
+        await waitFor(`document.documentElement.dataset.agCsTheme === '${theme}'`, 'the titlebar follows the active theme');
+        assert.equal(await cssValue(titlebarFade, 'background-image'), 'none', 'the titlebar shows the wallpaper without a separate tint');
+        assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'inset(46px 0px 0px)', 'the header clips the transcript paint');
+        const { x, y } = titlebarFixture;
+        assert.deepEqual(await pixels(x, y + 60, 1, 1), [255, 0, 255, 255], 'the scrolled transcript is fully visible below the titlebar');
+        const clipped = await pixels(x, y + 20, 1, 1);
+        await evaluate(`(${titlebarMarker}).style.visibility = 'hidden'`);
+        assert.deepEqual(await pixels(x, y + 20, 1, 1), clipped, 'the transcript contributes no pixels behind the titlebar');
+        await evaluate(`(${titlebarMarker}).style.removeProperty('visibility')`);
+      }
+      await click("document.getElementById('fixture-titlebar-control')");
+      assert.equal(await evaluate("document.getElementById('fixture-titlebar-control').dataset.clicked"), 'yes',
+        'the titlebar control remains clickable');
+      await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:false})');
+      assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'none', 'wallpaper off restores native transcript painting');
+      assert.match(await cssValue(titlebarFade, 'background-image'), /^linear-gradient/, 'wallpaper off restores the host fade');
+      await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:true})');
+      await waitFor(fullWallpaper, 'the full-window wallpaper resumes after the titlebar check');
     }
-    await click("document.getElementById('fixture-titlebar-control')");
-    assert.equal(await evaluate("document.getElementById('fixture-titlebar-control').dataset.clicked"), 'yes',
-      'the titlebar control remains clickable');
-    await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:false})');
-    assert.equal(await cssValue(titlebarScrollable, 'clip-path'), 'none', 'wallpaper off restores native transcript painting');
-    assert.match(await cssValue(titlebarFade, 'background-image'), /^linear-gradient/, 'wallpaper off restores the host fade');
-    await evaluate('window.__agPrismWallpaper.bridge.saveConfig({enabled:true})');
-    await waitFor(fullWallpaper, 'the full-window wallpaper resumes after the titlebar check');
     await evaluate(`(() => {
       const group = document.getElementById('fixture-titlebar-group');
       document.getElementById('fixture-titlebar-scroll').remove();
+      group.parentElement.removeAttribute('data-app-shell-workspace-layout');
+      group.parentElement.setAttribute('data-app-shell-main-content-layout', 'thread-edge-scroll');
+      for (const name of ['position', 'isolation', 'height']) group.parentElement.style.removeProperty(name);
       group.replaceWith(group.querySelector('[data-prism-codex-surface="conversation"]'));
     })()`);
     await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 222`,
