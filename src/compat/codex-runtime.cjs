@@ -439,6 +439,7 @@
     const label = modelKey === current.model ? currentModel : current.model;
     return {
       connection: 'codex-rollout',
+      contextOverrides: current.contextOverrides,
       speed: {
         model: label,
         cacheHitRate: current.cachePercent == null ? null : current.cachePercent / 100,

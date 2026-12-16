@@ -1424,6 +1424,18 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   })()`);
   assert.deepEqual(vial, { attached: true, mode: 'vial', mounted: true, rail: true, canvas: true },
     'the visible shared card renders the original physical water vial');
+  const note = `(${card}).querySelector('#context-note')`;
+  const reportOverrides = overrides => evaluate(`window.__codexPrism.update(window.__codexPrism.currentConversation(), {
+    model:'GPT test', fill:.05, window:475000, used:23750, cachePercent:98.9,
+    limits:[{minutes:10080,usedPercent:30}], contextOverrides:${JSON.stringify(overrides)} });`);
+  await reportOverrides({ model_context_window:500000, model_auto_compact_token_limit:450000 });
+  await waitFor(`!(${note}).hidden && /450,000/.test((${note}).textContent)`, 'configured compaction is visible in the context card');
+  assert.match(await evaluate(`(${note}).textContent`), /500,000/);
+  assert.match(await evaluate(`(${card}).querySelector('#context-tokens').textContent`), /475K/,
+    'configured window does not replace the current session window');
+  await reportOverrides({});
+  await waitFor(`!(${note}).hidden && !/500,000|450,000/.test((${note}).textContent)`, 'deleting the overrides clears both old values');
+  assert.match(await evaluate(`(${note}).textContent`), /Model default|跟随模型默认/);
   assert.equal(await evaluate('petEvents.length'), latestPetEvent + 1, 'opening from cache plays the shared pet cue once');
   assert.equal(await evaluate('fixturePetStage.getDebugState().actors.some(actor => actor.sym === "spark")'), true, 'the original sprite rig starts the spark gesture');
   const screenshot = process.env.PRISM_TEST_CARD_SCREENSHOT;

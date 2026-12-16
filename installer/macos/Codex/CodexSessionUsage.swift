@@ -27,6 +27,7 @@ private struct RolloutEvent: Decodable {
         let info: Usage?
         let rate_limits: Limits?
         let model: String?
+        let cwd: String?
         let item: Item?
     }
     let type: String
@@ -54,6 +55,12 @@ struct Usage: Encodable {
     let cachePercent: Double?
     var limits: [Window]
     var model: String? = nil
+    var workingDirectory: String? = nil
+    var contextOverrides: CodexContextOverrides? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case fill, window, streaming, used, cachePercent, limits, model, contextOverrides
+    }
 }
 
 struct HomeUsage: Encodable {
@@ -91,12 +98,17 @@ struct HomeSnapshot: Encodable {
 final class SessionUsage {
     private struct SessionHeader: Decodable {
         struct Payload: Decodable {
+            let cwd: String?
             let forked_from_id: UUID?
             let forked_from_ordinal_exclusive: Int?
         }
 
         let type: String
         let payload: Payload
+    }
+
+    private enum Snapshot {
+        case empty, compacted, usage(Usage)
     }
 
     private let codexHome: URL
@@ -106,6 +118,7 @@ final class SessionUsage {
     private var inheritedUsage: (file: URL, usage: Usage)?
     private var files: [UUID: URL] = [:]
     private var readCache: [URL: (size: UInt64, usage: Usage?, retryAt: Date)] = [:]
+    private var workingDirectories: [URL: String] = [:]
     private var overviewCache: [URL: (size: Int, usage: HomeUsage)] = [:]
     private let scanLimit: UInt64 = 1_048_576
     private var nextDiscovery = Date.distantPast
@@ -186,32 +199,44 @@ final class SessionUsage {
     func read(_ id: UUID) async throws -> Usage? {
         guard let file = sessionFile(id) else { return nil }
 
-        let values = try file.resourceValues(forKeys: [.fileSizeKey])
-        guard let size = values.fileSize else { return nil }
-        if let cached = readCache[file], cached.size == UInt64(size),
+        // FileManager returns a fresh size even when the cached rollout URL is reused.
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        guard let size = (attributes[.size] as? NSNumber)?.uint64Value else { return nil }
+        if let cached = readCache[file], cached.size == size,
            cached.usage != nil || Date() < cached.retryAt { return cached.usage }
 
-        let own: Usage?
+        let own: Snapshot
         if file.pathExtension == "zst" {
-            own = try? await scanHistory(file)
+            own = (try? await scanHistory(file)) ?? .empty
         } else {
             let reader = try FileHandle(forReadingFrom: file)
             defer { try? reader.close() }
-            let offset = UInt64(size) > scanLimit ? UInt64(size) - scanLimit : 0
+            let offset = size > scanLimit ? size - scanLimit : 0
             try reader.seek(toOffset: offset)
             let data = try reader.read(upToCount: Int(scanLimit)) ?? Data()
-            if let recent = parse(data) {
-                own = recent
-            } else if offset > 0 {
-                own = try? await scanHistory(file)
+            let tail = parse(data)
+            if case .empty = tail, offset > 0 {
+                own = (try? await scanHistory(file)) ?? .empty
             } else {
-                own = nil
+                own = tail
             }
         }
-        var usage = own
-        if usage == nil { usage = try? await inheritedSnapshot(file) }
+        var usage: Usage?
+        var retry = Date().addingTimeInterval(rediscoveryDelay)
+        switch own {
+        case .usage(let value): usage = value
+        case .empty: usage = try? await inheritedSnapshot(file)
+        case .compacted: retry = .distantFuture
+        }
+        if usage != nil && usage?.workingDirectory == nil {
+            if workingDirectories[file] == nil {
+                if workingDirectories.count >= 16 { workingDirectories.removeAll(keepingCapacity: true) }
+                workingDirectories[file] = (try? await forkHeader(file))?.cwd ?? ""
+            }
+            usage?.workingDirectory = workingDirectories[file].flatMap { $0.isEmpty ? nil : $0 }
+        }
         if readCache.count >= 16 && readCache[file] == nil { readCache.removeAll(keepingCapacity: true) }
-        readCache[file] = (UInt64(size), usage, Date().addingTimeInterval(rediscoveryDelay))
+        readCache[file] = (size, usage, retry)
         return usage
     }
 
@@ -237,40 +262,56 @@ final class SessionUsage {
               let forkOrdinal = header.forked_from_ordinal_exclusive, forkOrdinal > 0,
               let id = header.forked_from_id, let parent = sessionFile(id), parent != file else { return nil }
         let cutoff = min(before, forkOrdinal)
-        if var snapshot = try await scanHistory(parent, before: cutoff) {
+        switch try await scanHistory(parent, before: cutoff) {
+        case .usage(var snapshot):
             snapshot.limits = []
+            snapshot.workingDirectory = header.cwd
             return snapshot
+        case .compacted: return nil
+        case .empty: return try await forkSnapshot(parent, before: cutoff, visited: visited.union([file]))
         }
-        return try await forkSnapshot(parent, before: cutoff, visited: visited.union([file]))
     }
 
-    private func scanHistory(_ file: URL, before cutoff: Int? = nil) async throws -> Usage? {
+    private func scanHistory(_ file: URL, before cutoff: Int? = nil) async throws -> Snapshot {
         let decoder = JSONDecoder()
         let eventMessage = Data("event_msg".utf8)
         let turnContext = Data("turn_context".utf8)
+        let compaction = Data("\"compacted\"".utf8)
         var model: String?
+        var directory: String?
         var snapshot: Usage?
+        var compacted = false
         var streaming = false
         try await CodexRolloutReader.scan(file) { row in
-            guard row.range(of: eventMessage) != nil || row.range(of: turnContext) != nil,
+            guard row.range(of: eventMessage) != nil || row.range(of: turnContext) != nil ||
+                  row.range(of: compaction) != nil,
                   let event = try? decoder.decode(RolloutEvent.self, from: row) else { return true }
             if let cutoff {
                 guard let ordinal = event.ordinal else { return true }
                 if ordinal >= cutoff { return false }
             }
-            if event.type == "turn_context" { model = event.payload.model }
+            if event.type == "turn_context" {
+                model = event.payload.model
+                directory = event.payload.cwd
+            }
+            if event.type == "compacted" {
+                snapshot = nil
+                compacted = true
+            }
             if event.type == "event_msg" {
                 if event.payload.type == "task_started" { streaming = true }
                 if ["task_complete", "turn_aborted"].contains(event.payload.type) { streaming = false }
                 if var current = tokenUsage(event.payload, streaming: false) {
                     current.model = model
+                    current.workingDirectory = directory
                     snapshot = current
                 }
             }
             return true
         }
-        if cutoff == nil { snapshot?.streaming = streaming }
-        return snapshot
+        guard var snapshot else { return compacted ? .compacted : .empty }
+        if cutoff == nil { snapshot.streaming = streaming }
+        return .usage(snapshot)
     }
 
     func overview(_ ids: [UUID]) async -> [HomeUsage] {
@@ -371,12 +412,13 @@ final class SessionUsage {
         return HomeUsage(cascadeId: id.uuidString.lowercased(), days: days)
     }
 
-    private func parse(_ data: Data) -> Usage? {
+    private func parse(_ data: Data) -> Snapshot {
         var streaming: Bool?
         var selected: Usage?
         let decoder = JSONDecoder()
         let eventMessage = Data("event_msg".utf8)
         let turnContext = Data("turn_context".utf8)
+        let compaction = Data("\"compacted\"".utf8)
         // Stop at the relevant tail records without splitting up to 1 MiB into rows first.
         var end = data.endIndex
         while end > data.startIndex {
@@ -385,12 +427,15 @@ final class SessionUsage {
             let row = data[start..<end]
             end = boundary ?? data.startIndex
             let candidate = selected == nil ? "event_msg" : "turn_context"
-            guard row.range(of: selected == nil ? eventMessage : turnContext) != nil,
-                  let event = try? decoder.decode(RolloutEvent.self, from: Data(row)),
-                  event.type == candidate else { continue }
+            guard row.range(of: selected == nil ? eventMessage : turnContext) != nil ||
+                  (selected == nil && row.range(of: compaction) != nil),
+                  let event = try? decoder.decode(RolloutEvent.self, from: Data(row)) else { continue }
+            if selected == nil && event.type == "compacted" { return .compacted }
+            guard event.type == candidate else { continue }
 
             if selected != nil {
                 selected?.model = event.payload.model
+                selected?.workingDirectory = event.payload.cwd
                 break
             }
 
@@ -400,7 +445,7 @@ final class SessionUsage {
             }
             selected = tokenUsage(event.payload, streaming: streaming ?? false)
         }
-        return selected
+        return selected.map(Snapshot.usage) ?? .empty
     }
 
     private func tokenUsage(_ payload: RolloutEvent.Payload, streaming: Bool) -> Usage? {

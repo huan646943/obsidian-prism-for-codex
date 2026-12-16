@@ -86,15 +86,63 @@ struct Probe {
         try file.close()
         let local = try await reader.read(UUID(uuidString: "${fork}")!)
         precondition(local?.used == 300 && local?.limits.count == 1)
+
+        let marker = try FileHandle(forWritingTo: URL(fileURLWithPath: CommandLine.arguments[2]))
+        try marker.seekToEnd()
+        try marker.write(contentsOf: Data(#"{"type":"compacted","ordinal":8,"payload":{}}"#.utf8))
+        try marker.write(contentsOf: Data([10]))
+        try marker.close()
+        let pending = try await reader.read(UUID(uuidString: "${fork}")!)
+        precondition(pending == nil, "compaction must not fall back to an old token count")
+
+        let after = try FileHandle(forWritingTo: URL(fileURLWithPath: CommandLine.arguments[2]))
+        try after.seekToEnd()
+        try after.write(contentsOf: Data(CommandLine.arguments[4].utf8))
+        try after.close()
+        let compacted = try await reader.read(UUID(uuidString: "${fork}")!)
+        precondition(compacted?.used == 50 && compacted?.window == 475)
+
+        if let executable = ProcessInfo.processInfo.environment["PRISM_TEST_CODEX_BINARY"] {
+            let configHome = home.appendingPathComponent("configuration")
+            try FileManager.default.createDirectory(at: configHome, withIntermediateDirectories: false)
+            let config = configHome.appendingPathComponent("config.toml")
+            let cli = URL(fileURLWithPath: executable)
+            let resolver = CodexContextConfiguration(codexHome: configHome, executable: cli)
+            try "model_context_window = 500000\\nmodel_auto_compact_token_limit = 450000\\n".write(to: config, atomically: true, encoding: .utf8)
+            let explicit = await resolved(resolver)
+            precondition(explicit?.model_context_window == 500000 && explicit?.model_auto_compact_token_limit == 450000)
+            try "model_context_window = 600000\\nmodel_auto_compact_token_limit = 520000\\n".write(to: config, atomically: true, encoding: .utf8)
+            try await Task.sleep(for: .milliseconds(3100))
+            let changed = await resolved(resolver)
+            precondition(changed?.model_context_window == 600000 && changed?.model_auto_compact_token_limit == 520000)
+            try "model_context_window = 600000\\n".write(to: config, atomically: true, encoding: .utf8)
+            try await Task.sleep(for: .milliseconds(3100))
+            let removedLimit = await resolved(resolver)
+            precondition(removedLimit?.model_context_window == 600000 && removedLimit?.model_auto_compact_token_limit == nil)
+            try FileManager.default.removeItem(at: config)
+            try await Task.sleep(for: .milliseconds(3100))
+            let reset = await resolved(resolver)
+            precondition(reset != nil && reset?.model_context_window == nil && reset?.model_auto_compact_token_limit == nil)
+        }
         print("fork usage passed")
+    }
+
+    static func resolved(_ resolver: CodexContextConfiguration) async -> CodexContextOverrides? {
+        for _ in 0..<50 {
+            if let result = await resolver.read(directory: nil) { return result }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        return nil
     }
 }
 `);
   const decoder = fileURLToPath(new URL('../vendor/zstd/', import.meta.url));
   const object = path.join(home, 'zstd.o');
-  const sources = ['CodexSessionUsage', 'CodexRolloutReader']
+  const sources = ['CodexSessionUsage', 'CodexRolloutReader', 'CodexContextConfiguration']
     .map(name => fileURLToPath(new URL('../installer/macos/Codex/' + name + '.swift', import.meta.url)));
   execFileSync('/usr/bin/xcrun', ['clang', '-O2', '-c', path.join(decoder, 'zstddeclib.c'), '-o', object]);
   execFileSync('/usr/bin/xcrun', ['swiftc', '-I', decoder, ...sources, source, object, '-o', binary]);
-  assert.equal(execFileSync(binary, [home, forkFile, jsonl(usage(7, 300))], { encoding: 'utf8' }).trim(), 'fork usage passed');
+  const compacted = usage(9, 50);
+  compacted.payload.info.model_context_window = 475;
+  assert.equal(execFileSync(binary, [home, forkFile, jsonl(usage(7, 300)), jsonl(compacted)], { encoding: 'utf8' }).trim(), 'fork usage passed');
 });

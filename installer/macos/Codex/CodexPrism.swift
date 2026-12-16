@@ -76,6 +76,7 @@ final class RendererConnection {
 private final class Watcher {
     private let profile: URL
     private let usage: SessionUsage
+    private let contextConfiguration: CodexContextConfiguration
     private let session: URLSession
     private let encoder = JSONEncoder()
     private var payload: (source: String, startup: String, mascots: String, revision: String)?
@@ -86,6 +87,9 @@ private final class Watcher {
         self.profile = profile
         self.updates = updates
         usage = SessionUsage(codexHome)
+        let codex = NSWorkspace.shared.urlForApplication(withBundleIdentifier: hostID)?
+            .appendingPathComponent("Contents/Resources/codex-cli/bin/codex")
+        contextConfiguration = CodexContextConfiguration(codexHome: codexHome, executable: codex)
         encoder.outputFormatting = .sortedKeys
         let config = URLSessionConfiguration.ephemeral
         config.connectionProxyDictionary = [:]
@@ -214,7 +218,11 @@ private final class Watcher {
         let selectionQuery = inspectLayout ? "window.__codexPrism.refresh()" : "window.__codexPrism.currentConversation()"
         let selection = try await connection.evaluate(selectionQuery) as? String
         if let selection, let id = UUID(uuidString: selection) {
-            let current = try await usage.read(id)
+            var current = try await usage.read(id)
+            if var snapshot = current {
+                snapshot.contextOverrides = await contextConfiguration.read(directory: snapshot.workingDirectory)
+                current = snapshot
+            }
             let json = try encoder.encode(current)
             let value = String(decoding: json, as: UTF8.self)
             _ = try await connection.evaluate("window.__codexPrism.update('\(id.uuidString.lowercased())', \(value))")

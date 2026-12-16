@@ -106,10 +106,41 @@
       }
     }
 
+    const contextLabels = {
+      en: ['Configured window', 'Configured auto-compaction', 'Model default'],
+      'zh-CN': ['配置窗口', '配置的自动压缩阈值', '跟随模型默认'],
+      'zh-TW': ['設定視窗', '設定的自動壓縮門檻', '依模型預設'],
+      ja: ['設定ウィンドウ', '設定した自動圧縮しきい値', 'モデルの既定値'],
+      ko: ['설정된 창', '설정된 자동 압축 임계값', '모델 기본값'],
+      es: ['Ventana configurada', 'Umbral de compactación configurado', 'Predeterminado del modelo'],
+      fr: ['Fenêtre configurée', 'Seuil de compactage configuré', 'Valeur par défaut du modèle'],
+      de: ['Konfiguriertes Fenster', 'Konfigurierte Komprimierungsschwelle', 'Modellstandard'],
+      tr: ['Yapılandırılan pencere', 'Yapılandırılan sıkıştırma eşiği', 'Model varsayılanı'],
+    };
+
+    function renderConfigurationNote(host, overrides) {
+      const note = host.shadowRoot?.getElementById('context-note');
+      if (!note || !overrides) return;
+      const language = document.documentElement.getAttribute('data-ag-cs-lang');
+      const labels = contextLabels[language] ?? contextLabels[navigator.language] ?? contextLabels.en;
+      const format = new Intl.NumberFormat(contextLabels[language] ? language : navigator.language);
+      const fields = [];
+      if (Number.isFinite(overrides.model_context_window)) {
+        fields.push(labels[0] + ' ' + format.format(overrides.model_context_window));
+      }
+      const limit = overrides.model_auto_compact_token_limit;
+      fields.push(labels[1] + ' ' + (Number.isFinite(limit) ? format.format(limit) : labels[2]));
+      note.textContent = fields.join(' · ');
+      note.hidden = false;
+    }
+
     function watchStatisticsRender(getSnapshot) {
       const previous = window.__agPulseExternalBridge;
       function onRender(event) {
-        if (event?.event === 'render' && event.data && event.data === getSnapshot()) event.host.hidden = false;
+        if (event?.event === 'render' && event.data && event.data === getSnapshot()) {
+          event.host.hidden = false;
+          renderConfigurationNote(event.host, event.data.contextOverrides);
+        }
         previous?.(event);
       }
       window.__agPulseExternalBridge = onRender;

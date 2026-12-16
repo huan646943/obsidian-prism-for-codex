@@ -13,7 +13,7 @@ const name = 'Prism for Codex';
 const executable = 'PrismForCodex';
 const swiftSources = [
   'installer/macos/Codex/CodexPrism.swift', 'installer/macos/Codex/CodexSessionUsage.swift',
-  'installer/macos/Codex/CodexRolloutReader.swift',
+  'installer/macos/Codex/CodexRolloutReader.swift', 'installer/macos/Codex/CodexContextConfiguration.swift',
   'installer/macos/Codex/LauncherDeployment.swift',
   'installer/macos/Codex/CodexUpdates.swift', 'installer/macos/Codex/CodexUpdateDeployment.swift',
   'installer/macos/Codex/CodexLaunchRecovery.swift', 'installer/macos/Codex/CodexMaintenance.swift',
