@@ -155,9 +155,9 @@ final class SessionUsage {
 
     // Codex can retain an old filename in the index after compressing or renaming a rollout.
     private func indexedSessionFile(_ id: UUID) -> URL? {
-        if let url = indexedPaths[id], let readable = readableRollout(url) { return readable }
+        let cached = indexedPaths[id].flatMap(readableRollout)
         let now = Date()
-        guard now >= (nextIndexLookup[id] ?? .distantPast) else { return nil }
+        guard now >= (nextIndexLookup[id] ?? .distantPast) else { return cached }
         nextIndexLookup = nextIndexLookup.filter { $0.value > now }
         nextIndexLookup[id] = now.addingTimeInterval(rediscoveryDelay)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: codexHome.path)) ?? []
@@ -166,21 +166,21 @@ final class SessionUsage {
                   let version = Int(name.dropFirst(6).dropLast(7)) else { return nil }
             return (name, version)
         }
-        guard let name = databases.max(by: { $0.1 < $1.1 })?.0 else { return nil }
+        guard let name = databases.max(by: { $0.1 < $1.1 })?.0 else { return cached }
         let database = codexHome.appendingPathComponent(name)
         var connection: OpaquePointer?
         defer { sqlite3_close(connection) }
-        guard sqlite3_open_v2(database.path, &connection, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_open_v2(database.path, &connection, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return cached }
 
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         // The interpolated value is a validated UUID.
         let query = "SELECT rollout_path FROM threads WHERE id = '\(id.uuidString.lowercased())'"
         guard sqlite3_prepare_v2(connection, query, -1, &statement, nil) == SQLITE_OK,
-              sqlite3_step(statement) == SQLITE_ROW, let path = sqlite3_column_text(statement, 0) else { return nil }
+              sqlite3_step(statement) == SQLITE_ROW, let path = sqlite3_column_text(statement, 0) else { return cached }
 
         let url = URL(fileURLWithPath: String(cString: path))
-        guard let readable = readableRollout(url) else { return nil }
+        guard let readable = readableRollout(url) else { return cached }
         indexedPaths[id] = url
         return readable
     }
@@ -197,7 +197,8 @@ final class SessionUsage {
     }
 
     func read(_ id: UUID) async throws -> Usage? {
-        guard let file = sessionFile(id) else { return nil }
+        // The original rollout can remain on disk after Codex starts a continuation.
+        guard let file = indexedSessionFile(id) ?? sessionFile(id) else { return nil }
 
         // FileManager returns a fresh size even when the cached rollout URL is reused.
         let attributes = try FileManager.default.attributesOfItem(atPath: file.path)

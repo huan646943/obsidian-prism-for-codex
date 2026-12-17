@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import test from 'node:test';
 
-test('Codex resolves fork identities and uses only usage inherited at the fork point', {
+test('Codex follows rollout continuations and resolves usage at the fork point', {
   skip: process.platform !== 'darwin',
 }, t => {
   const home = mkdtempSync(path.join(tmpdir(), 'prism-session-usage-'));
@@ -18,6 +18,9 @@ test('Codex resolves fork identities and uses only usage inherited at the fork p
   mkdirSync(sessions);
   mkdirSync(archived);
   const [parent, fork, nested, oldName, empty, old, long] = Array.from({ length: 7 }, () => randomUUID());
+  const resumed = randomUUID();
+  const originalFile = path.join(sessions, 'rollout-' + resumed + '.jsonl');
+  const continuationFile = path.join(sessions, 'rollout-' + resumed + '_' + randomUUID() + '.jsonl');
   const parentFile = path.join(archived, 'rollout-' + parent + '.jsonl');
   const forkFile = path.join(sessions, 'rollout-' + oldName + '.jsonl');
   const staleOldPath = path.join(sessions, 'rollout-' + old + '.jsonl');
@@ -46,9 +49,11 @@ test('Codex resolves fork identities and uses only usage inherited at the fork p
   writeFileSync(longFile, oldHistory);
   writeFileSync(path.join(sessions, 'rollout-' + nested + '.jsonl'), jsonl(header(nested, fork, 5)));
   writeFileSync(path.join(sessions, 'rollout-' + empty + '.jsonl'), jsonl(header(empty, parent, 2)));
+  writeFileSync(originalFile, jsonl(header(resumed), model, usage(2, 390)));
+  writeFileSync(continuationFile, jsonl(header(resumed), model, usage(3, 950)));
   execFileSync('/usr/bin/sqlite3', [path.join(home, 'state_5.sqlite'), `
     CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT);
-    INSERT INTO threads VALUES ('${parent}', '${parentFile}'), ('${fork}', '${forkFile}'), ('${old}', '${staleOldPath}');
+    INSERT INTO threads VALUES ('${parent}', '${parentFile}'), ('${fork}', '${forkFile}'), ('${old}', '${staleOldPath}'), ('${resumed}', '${originalFile}');
   `]);
 
   const source = path.join(home, 'Probe.swift');
@@ -101,6 +106,34 @@ struct Probe {
         try after.close()
         let compacted = try await reader.read(UUID(uuidString: "${fork}")!)
         precondition(compacted?.used == 50 && compacted?.window == 475)
+
+        let resumedID = UUID(uuidString: "${resumed}")!
+        let original = try await reader.read(resumedID)
+        precondition(original?.used == 390)
+        let updateIndex = Process()
+        updateIndex.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        updateIndex.arguments = [home.appendingPathComponent("state_5.sqlite").path,
+                                 "UPDATE threads SET rollout_path = '${continuationFile}' WHERE id = '${resumed}'"]
+        try updateIndex.run()
+        updateIndex.waitUntilExit()
+        precondition(updateIndex.terminationStatus == 0)
+
+        let fresh = try await SessionUsage(home).read(resumedID)
+        precondition(fresh?.used == 950, "the index must take precedence over the original filename")
+        try await Task.sleep(for: .milliseconds(3100))
+        let continued = try await reader.read(resumedID)
+        precondition(continued?.used == 950, "an active reader must refresh the path from the index")
+
+        let continuation = try FileHandle(forWritingTo: URL(fileURLWithPath: "${continuationFile}"))
+        try continuation.seekToEnd()
+        try continuation.write(contentsOf: Data(#"{"type":"compacted","ordinal":8,"payload":{}}"#.utf8))
+        try continuation.write(contentsOf: Data([10]))
+        let resumedPending = try await reader.read(resumedID)
+        precondition(resumedPending == nil)
+        try continuation.write(contentsOf: Data(CommandLine.arguments[4].utf8))
+        try continuation.close()
+        let resumedCompacted = try await reader.read(resumedID)
+        precondition(resumedCompacted?.used == 50 && resumedCompacted?.window == 475)
 
         if let executable = ProcessInfo.processInfo.environment["PRISM_TEST_CODEX_BINARY"] {
             let configHome = home.appendingPathComponent("configuration")
