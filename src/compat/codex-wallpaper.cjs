@@ -86,6 +86,8 @@
   };
   // @host-compat Codex marks the fade directly on newer shells.
   const titleFade = ':is([data-app-shell-fade], [data-app-shell-main-content-layout] [class~="opacity-(--app-shell-content-fade-opacity,1)"])';
+  const chatPane = '[data-prism-codex-surface="conversation"]';
+  const chatFocus = `[data-app-shell-focus-area] ${chatPane}`;
   const uiStyles = `
     [data-prism-codex-surface] > #ag-prism-wallpaper-root { position: absolute; background: var(--prism-wallpaper-base, var(--prism-content)); }
     :is([data-prism-wallpaper-frame], [data-prism-codex-surface="conversation"]) { --prism-wallpaper-chat-scrim: var(--ag-prism-wp-conv-scrim, 52%); }
@@ -197,19 +199,16 @@
         color-mix(in srgb, var(--prism-content) calc(var(--prism-wallpaper-chat-scrim) * .65), transparent),
         color-mix(in srgb, var(--prism-content) var(--prism-wallpaper-chat-scrim), transparent) 72%) !important;
     }
-    /* Pair the fade and transcript cutoff only in the pane that contains the conversation. */
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade} ~ [data-prism-codex-surface="conversation"],
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade} ~ * [data-prism-codex-surface="conversation"] {
-      --prism-wallpaper-titlebar-overlap: max(0px, calc(
-        var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
-      ));
-    }
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade}:has(~ [data-prism-codex-surface="conversation"], ~ * [data-prism-codex-surface="conversation"]) {
+    /* Restrict sibling invalidation to the chat or its focus area, not every cached page. */
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) ${titleFade}:has(~ ${chatPane}, ~ ${chatFocus}) {
       background-image: none;
     }
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-codex-surface="conversation"]
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap])
+      :is(${titleFade} ~ ${chatPane}, ${titleFade} ~ ${chatFocus})
       [data-app-action-timeline-scroll]:has([data-thread-user-message-navigation-content]) {
-      clip-path: inset(var(--prism-wallpaper-titlebar-overlap) 0 0);
+      clip-path: inset(max(0px, calc(
+        var(--app-shell-header-height, var(--height-toolbar, 46px)) - var(--app-shell-main-content-frame-top-offset, 0px)
+      )) 0 0);
     }
     html[data-prism-codex]:not([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
       background: transparent !important;

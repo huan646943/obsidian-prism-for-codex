@@ -326,7 +326,9 @@
       if (!editor) return;
       if (composingEditor === editor) composingEditor = null;
       observeEditor(null);
-      caret.teardown();
+      // Let the next focused editor retire the previous caret in the same layout pass.
+      if (event.relatedTarget?.closest?.(root.__codexPrismSidebar.switchTarget)) caret.suspend();
+      else caret.teardown();
     }, capture);
     document.addEventListener('focusin', event => {
       const editor = event.target.closest?.(editorSelector);

@@ -2706,6 +2706,19 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     })()`);
     await click(`document.querySelector(${selector})`);
     await checkCaret(true);
+    if (view === 'conversation') {
+      const focusTransfer = await evaluate(`(() => {
+        const caret = ${overlay};
+        const destination = document.querySelector('[data-sidebar-destination]');
+        destination.focus();
+        const suspended = caret.isConnected && !caret.hasAttribute('data-ag-cs-caret-visible');
+        document.querySelector(${selector}).focus();
+        return suspended;
+      })()`);
+      assert.equal(focusTransfer, true, 'sidebar focus hides the caret without rebuilding its editor');
+      await checkCaret(true);
+      assert.equal(await evaluate(`document.querySelectorAll('${caretMarker}').length`), 1);
+    }
     const emptyLine = await evaluate(`(() => {
       const p = document.querySelector(${selector}).firstElementChild;
       const text = p.getBoundingClientRect(), caret = (${overlay}).getBoundingClientRect();

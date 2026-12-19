@@ -276,8 +276,8 @@
   }
   function onSwitchPointerDown(event) {
     if (event.button !== 0) return;
-    const row = event.target?.closest?.('[data-app-action-sidebar-thread-row]');
-    if (!row || row.getAttribute('data-app-action-sidebar-thread-selected') === 'true') return;
+    const row = event.target?.closest?.(root.__codexPrismSidebar.switchTarget);
+    if (!row || row.hasAttribute('data-selected') || row.getAttribute('data-app-action-sidebar-thread-selected') === 'true') return;
     armSwitchHold();
   }
   function syncRunning() {

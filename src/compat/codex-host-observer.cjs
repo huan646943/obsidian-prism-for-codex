@@ -7,6 +7,7 @@
   const usageTrack = 'path[stroke="var(--color-usage-meter-track)"]';
   globalThis.__codexPrismSidebar = {
     navigation: sidebarNavigation,
+    switchTarget: '[data-app-action-sidebar-thread-row], [data-sidebar-destination]',
     usageTrack,
     tintWidth(frame, tintSurface) {
       const nav = frame.querySelector(`${sidebarNavigation}, ${leftPanel}`);
