@@ -57,7 +57,12 @@
     function onScroll(event) {
       if (event.target === document || event.target?.contains?.(composer)) schedule();
     }
-    const resize = new ResizeObserver(schedule);
+    // A moved stage receives its first ResizeObserver delivery after layout,
+    // before paint. Position it there without forcing layout during a switch.
+    const resize = new ResizeObserver(() => {
+      if (offset === undefined) sync();
+      else schedule();
+    });
     const mutations = new MutationObserver(records => {
       const anchorsChanged = records.some(record => {
         if (record.type === 'attributes') {
@@ -114,7 +119,7 @@
     window.addEventListener('resize', schedule, { passive: true });
     mutations.observe(scope, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['hidden', 'aria-hidden', 'inert', ...anchorAttributes] });
-    sync();
+    if (!stage.style.width) sync();
     function dispose() {
       resize.disconnect();
       mutations.disconnect();

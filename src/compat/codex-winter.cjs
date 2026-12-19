@@ -470,7 +470,7 @@
         observer.observe(host);
         observer.observe(parent);
         schedulePosition();
-        syncMotion();
+        if (!layer.hasAttribute('data-active') || weatherCanvas?.active === false) syncMotion();
       }
       function configure(config) {
         const next = config.weatherScene;

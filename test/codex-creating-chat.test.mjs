@@ -666,6 +666,49 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.deepEqual(timings, { accepted: true, polled: true, idleReads: 0, stale: false, current: true,
       secondStale: true, lastAccepted: true, beforeFrame: null, afterFrame: 37, switchReads: 0, repeatReads: 0 });
   });
+  await t.test('cached pages switch between a local conversation and Dot without mounting the home dashboard', async () => {
+    const result = await evaluate(`(async () => {
+      const prism = window.__codexPrism;
+      fixture.scene('conversation');
+      const local = document.querySelector('[data-includes-composer]');
+      local.dataset.appShellActivePage = 'true';
+      const id = prism.refresh();
+      const dot = document.createElement('div');
+      dot.dataset.includesComposer = 'true';
+      dot.dataset.appShellActivePage = 'false';
+      const composer = document.createElement('div');
+      composer.setAttribute('data-codex-composer-root', '');
+      composer.setAttribute('data-dot-composer', 'demo');
+      const box = document.createElement('div');
+      box.setAttribute('data-composer-body', '');
+      const editor = document.createElement('div');
+      editor.setAttribute('role', 'textbox');
+      editor.contentEditable = 'true';
+      editor.textContent = 'draft';
+      box.append(editor);
+      composer.append(box);
+      dot.append(composer);
+      local.after(dot);
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      try {
+        await frame();
+        local.dataset.appShellActivePage = 'false';
+        dot.dataset.appShellActivePage = 'true';
+        await frame();
+        const status = prism.status();
+        const rejected = !prism.update(id, { fill: .5, window: 100, used: 50, limits: [] });
+        const retained = local.dataset.prismCodexSurface;
+        dot.dataset.appShellActivePage = 'false';
+        local.dataset.appShellActivePage = 'true';
+        await frame();
+        return [status.view, status.homeStudio, status.originalBar, rejected, retained, prism.currentConversation() === id];
+      } finally {
+        fixture.scene('conversation');
+        prism.refresh();
+      }
+    })()`);
+    assert.deepEqual(result, ['conversation', false, false, true, 'conversation', true]);
+  });
   await t.test('restored large draft stays legible at the composer scroll edge', async () => {
     await evaluate(`(() => {
       const native = document.createElement('style');
@@ -4324,10 +4367,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await openSettings();
     await delay(190);
     assert.equal(await evaluate(`(${dialog}).open`), true);
+    assert.equal(await evaluate("document.documentElement.hasAttribute('data-prism-settings-framed')"), true);
     assert.deepEqual(await corners(), before, 'the full runtime settings backdrop leaves all native window corners transparent');
     assert.notDeepEqual(await pixels(6, 590, 1, 1), inside, 'the modal still dims the painted interior');
     assert.equal(await evaluate(`document.elementFromPoint(6, 600) === (${dialog})`), true, 'the native modal still intercepts its backdrop');
     await closeSettings();
+    await waitFor("!document.documentElement.hasAttribute('data-prism-settings-framed')", 'close clears the native frame backdrop');
     assert.deepEqual(await corners(), before);
   }
 

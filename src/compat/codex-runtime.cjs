@@ -155,7 +155,7 @@
   function resolveHost() {
     const selectedId = localThreadId(document.querySelector(threadSelector)?.getAttribute('data-app-action-sidebar-thread-id'));
     const editors = [...document.querySelectorAll(editorSelector)].filter(el =>
-      !el.closest('[hidden], [inert], [aria-hidden="true"]') && el.getBoundingClientRect().height > 0);
+      !el.closest('[hidden], [inert], [aria-hidden="true"], [data-app-shell-active-page="false"]') && el.getBoundingClientRect().height > 0);
     const focusedComposer = document.activeElement?.closest('[data-composer-body]');
     const editor = editors.find(el => el.closest('[data-composer-body]') === focusedComposer)
       || (selectedId && editors.find(el => {
@@ -175,7 +175,9 @@
     const portalIds = Array.from(composerRoot.querySelectorAll(conversationMarker),
       marker => localThreadId(marker.getAttribute('data-above-composer-conversation-id')));
     const threadId = (sidebarId && portalIds.includes(sidebarId) && sidebarId) || portalIds.find(Boolean) || sidebarId;
-    const view = isThreadComposer || threadId ? 'conversation' : 'home';
+    // Dot is a conversation without a local rollout or a home dashboard.
+    const dot = composerRoot.hasAttribute('data-dot-composer');
+    const view = isThreadComposer || threadId || dot ? 'conversation' : 'home';
     const trailing = composer.querySelector('[data-composer-trailing-controls]');
     const model = trailing?.querySelector(modelButtonSelector);
     const row = trailing?.firstElementChild;
@@ -188,7 +190,7 @@
     const hero = greeting?.closest('[class*="Greeting-"]');
     const auraView = view === 'home' ? childContaining(surface, composer) :
       surface.querySelector(':scope > :not(.ag-cs-conv-aura-host, .ag-cs-ripple-host, #ag-prism-wallpaper-root)');
-    return { composer, shell, surface, greeting, hero, auraView, trailing, toolbar, model, id: threadId, view };
+    return { composer, shell, surface, dot, greeting, hero, auraView, trailing, toolbar, model, id: threadId, view };
   }
   function childContaining(parent, node) {
     return node && parent && [...parent.children].find(child => child.contains(node));
@@ -501,7 +503,7 @@
     telemetry?.sync({ telemetryModule: get('telemetryModule'), telemetryQuotaMode: get('telemetryQuotaMode'), __fallbackDelayMs: 0 });
   }
   function attachTelemetry() {
-    if (state?.view !== 'conversation' || !state.toolbar) return;
+    if (state?.view !== 'conversation' || (state.dot && !state.id) || !state.toolbar) return;
     telemetry = telemetryModule.createTelemetryController({
       window,
       document,
@@ -550,8 +552,11 @@
     telemetry?.destroy();
     if (root.__agPrismTelemetry === telemetry) root.__agPrismTelemetry = telemetryModule;
     telemetry = null;
-    state?.surface.removeAttribute('data-prism-codex-surface');
-    state?.auraView?.removeAttribute('data-prism-codex-aura-view');
+    // Preserve the inherited colors on cached pages to avoid restyling entire transcripts.
+    if (state?.view !== 'conversation' || !state.surface.closest('[data-app-shell-active-page="false"]')) {
+      state?.surface.removeAttribute('data-prism-codex-surface');
+      state?.auraView?.removeAttribute('data-prism-codex-aura-view');
+    }
     state?.greeting?.removeAttribute('data-prism-codex-greeting');
     state?.greeting?.parentElement?.removeAttribute('data-prism-codex-intro');
     state?.hero?.removeAttribute('data-prism-codex-hero');
@@ -588,7 +593,7 @@
     syncEffortAnimation(next?.model);
     const changed = next?.composer !== state?.composer || next?.toolbar !== state?.toolbar ||
       next?.surface !== state?.surface || next?.shell !== state?.shell || next?.trailing !== state?.trailing ||
-      next?.view !== state?.view || next?.greeting !== state?.greeting;
+      next?.view !== state?.view || next?.dot !== state?.dot || next?.greeting !== state?.greeting;
     if (!changed) {
       if (state && state.id !== next.id) {
         if (state.id) closeStatistics();
@@ -646,7 +651,8 @@
         syncRunning();
         syncModelAction();
       }
-      attachTelemetry();
+      // Pending sends keep their toolbar when Codex assigns an ID in place.
+      if (usage || !state.id) attachTelemetry();
       pets.mount();
       syncPermissionWarning();
     }
@@ -692,6 +698,8 @@
     if (JSON.stringify(current) === JSON.stringify(usage)) return true;
     usage = current;
     snapshot = current && makeSnapshot(current);
+    // A switched conversation can defer the shadow toolbar until the first snapshot.
+    if (snapshot && !telemetry) attachTelemetry();
     if (!snapshot) {
       closeStatistics();
       suspendedStatistics = null;

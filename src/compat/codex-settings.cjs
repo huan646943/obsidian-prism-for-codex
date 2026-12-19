@@ -622,6 +622,8 @@
       onOpen();
       if (!dialog.isConnected) document.body.append(dialog);
       dialog.showModal();
+      // A root :has() makes unrelated edits invalidate the entire Codex window.
+      document.documentElement.toggleAttribute('data-prism-settings-framed', Boolean(document.querySelector('[data-app-shell-frame]')));
       render();
     });
     close.addEventListener('click', () => dialog.close());
@@ -637,6 +639,8 @@
     }, true);
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      document.documentElement.removeAttribute('data-prism-settings-framed');
       movingPill?.remove();
       movingPill = null;
       mountPoint.querySelector('#ag-cs-settings-sec')?.__agMascotStageApi?.close?.();
@@ -684,6 +688,7 @@
       },
       remove() {
         mountPoint.querySelector('[data-testid="prism-wallpaper-slot"]')?.__agPrismWpUiHandle?.destroy();
+        document.documentElement.removeAttribute('data-prism-settings-framed');
         wallpaper.destroy();
         root.removeEventListener('storage', storage);
         settingsThemeObserver.disconnect();

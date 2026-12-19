@@ -8,6 +8,12 @@
   globalThis.__codexPrismSidebar = {
     navigation: sidebarNavigation,
     usageTrack,
+    tintWidth(frame, tintSurface) {
+      const nav = frame.querySelector(`${sidebarNavigation}, ${leftPanel}`);
+      const bounds = frame.getBoundingClientRect();
+      const seam = Math.min(tintSurface?.getBoundingClientRect().left, nav?.getBoundingClientRect().right) - bounds.left;
+      return nav?.checkVisibility() && seam > 0 && seam < bounds.width ? Math.round(seam) : 0;
+    },
     findPanel(scope) {
       const shell = scope?.matches?.(pageSidebar) ? scope : scope?.querySelector(pageSidebar);
       if (!shell) return null;
@@ -121,7 +127,7 @@
       observe(target) {
         observer.observe(target, { childList: true, subtree: true, attributeFilter: [
           ...identityAttributes, 'data-thread-find-composer', 'data-thread-composer-backdrop',
-          'data-reduced-motion', 'data-app-shell-sidebar-open', 'aria-selected', 'data-tab-id',
+          'data-reduced-motion', 'data-app-shell-sidebar-open', 'data-app-shell-active-page', 'aria-selected', 'data-tab-id',
         ] });
       },
       currentConversation() {
@@ -137,6 +143,9 @@
         until = 0;
         observer.disconnect();
         beginRefresh();
+        for (const attr of ['data-prism-codex-surface', 'data-prism-codex-aura-view']) {
+          for (const node of document.querySelectorAll(`[${attr}]`)) node.removeAttribute(attr);
+        }
       },
     };
   };

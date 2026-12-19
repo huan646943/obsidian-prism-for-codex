@@ -432,11 +432,9 @@
     const sidebarSize = new ResizeObserver(entries => {
       if (!frame) return;
       const entry = entries.find(item => item.target === sidebar);
-      if (entry) frame.style.setProperty(sidebarWidth, `${entry.borderBoxSize[0]?.inlineSize ?? sidebar.offsetWidth}px`);
-      const nav = frame.querySelector('[data-sidebar-navigation-root], [data-app-shell-left-panel-appearance]');
-      const bounds = frame.getBoundingClientRect();
-      const seam = Math.min(tintSurface?.getBoundingClientRect().left, nav?.getBoundingClientRect().right) - bounds.left;
-      const tint = nav?.checkVisibility() && seam > 0 && seam < bounds.width ? seam : 0;
+      const width = entry && (entry.borderBoxSize[0]?.inlineSize ?? sidebar.offsetWidth);
+      const tint = root.__codexPrismSidebar.tintWidth(frame, tintSurface);
+      if (entry) frame.style.setProperty(sidebarWidth, `${width}px`);
       frame.style.setProperty(tintWidth, `${tint}px`);
     });
     const workspaceSelection = new MutationObserver(records => {
@@ -557,8 +555,8 @@
       sidebarSize.disconnect();
       sidebar = nextSidebar;
       tintSurface = surface;
-      frame?.style.removeProperty(sidebarWidth);
-      frame?.style.removeProperty(tintWidth);
+      if (!sidebar) frame?.style.removeProperty(sidebarWidth);
+      if (!tintSurface) frame?.style.removeProperty(tintWidth);
       for (const node of new Set([frame, sidebar, frame && tintSurface])) {
         if (node) sidebarSize.observe(node, { box: 'border-box' });
       }
@@ -753,7 +751,9 @@
         if (surface === next) { client.syncVideoPlayback(); return; }
         surface = next;
         syncFrame();
-        client.syncMountPoint();
+        const layer = document.getElementById('ag-prism-wallpaper-root');
+        if (url && layer?.parentElement !== (frame || surface)) client.syncMountPoint();
+        else client.syncVideoPlayback();
       },
       mountOptions(container, lang) {
         const [accent, scope] = skinLabels[lang] || skinLabels.en;
