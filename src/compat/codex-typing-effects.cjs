@@ -138,7 +138,10 @@
         burstFrame = commit = undefined;
         burst(editor);
       };
-      burstFrame = requestAnimationFrame(fire);
+      // Let the first edit after focus paint before measuring and animating particles.
+      burstFrame = lastBurst === -Infinity
+        ? requestAnimationFrame(() => { burstFrame = requestAnimationFrame(fire); })
+        : requestAnimationFrame(fire);
     }
 
     function removeLayer() {

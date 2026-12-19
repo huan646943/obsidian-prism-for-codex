@@ -1060,11 +1060,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     try {
       const nextFrame = () => evaluate('new Promise(resolve => requestAnimationFrame(resolve))');
       await nextFrame();
-      await evaluate('enterFixture.results.scans = 0');
+      await evaluate(`(() => {
+        enterFixture.caret = document.querySelector('.ag-cs-smooth-caret[data-ag-cs-caret-visible="1"]');
+        enterFixture.results.scans = 0;
+      })()`);
       assert.equal(await evaluate(`document.activeElement?.matches('[data-ag-cs-smooth-caret="1"]')`), true);
       for (let index = 0; index < 4; index++) {
         await key('Enter', 13);
         await nextFrame();
+        assert.equal(await evaluate(`enterFixture.caret?.isConnected &&
+          enterFixture.caret.getAttribute('data-ag-cs-caret-visible') === '1'`), true, 'queue refocus reuses the visible caret');
       }
       assert.deepEqual(await evaluate('enterFixture.results'), { sends: 1, queued: 3, scans: 0 });
       assert.equal(await evaluate(`document.activeElement?.matches('[data-ag-cs-smooth-caret="1"]')`), true);
@@ -2888,9 +2893,16 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       };
     })()`;
     await evaluate(captureTypingGeometry);
+    await evaluate(`document.addEventListener('input', event => {
+      const editor = event.target;
+      requestAnimationFrame(() => {
+        window.firstEditFrame = [editor.textContent.includes('Rainbow'), document.querySelectorAll('${particles}').length];
+      });
+    }, { once: true })`);
     try {
       await send('Input.insertText', { text: 'Rainbow' });
       await finishFrame();
+      assert.deepEqual(await evaluate('window.firstEditFrame'), [true, 0], 'the first edit paints before its particles');
     } finally {
       assert.equal(await evaluate('fixtureEndTypingGeometry()'), 0, 'typing effects do not measure a range during native input');
     }
@@ -4066,7 +4078,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
           await click(`document.querySelector(${selector})`);
           await send('Input.insertText', { text: 'test' });
           await waitFor(`document.querySelectorAll('[data-prism-typing-particle="glow"]').length === 3`,
-            'typing effects paint on the next frame while the video plays');
+            'typing effects appear while the video plays');
           await expectVideoFrames('wallpaper playback advances with typing effects enabled');
           await openWallpaper();
           assert.equal(await pick('typingEffects', 'off'), true);

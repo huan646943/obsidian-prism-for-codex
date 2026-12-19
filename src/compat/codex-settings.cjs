@@ -326,8 +326,8 @@
       if (!editor) return;
       if (composingEditor === editor) composingEditor = null;
       observeEditor(null);
-      // Let the next focused editor retire the previous caret in the same layout pass.
-      if (event.relatedTarget?.closest?.(root.__codexPrismSidebar.switchTarget)) caret.suspend();
+      // Queueing briefly blurs the editor without a focus target. Reuse its hidden caret on refocus.
+      if (!event.relatedTarget || event.relatedTarget.closest?.(root.__codexPrismSidebar.switchTarget)) caret.suspend();
       else caret.teardown();
     }, capture);
     document.addEventListener('focusin', event => {
