@@ -326,8 +326,10 @@
       if (!editor) return;
       if (composingEditor === editor) composingEditor = null;
       observeEditor(null);
-      // Queueing briefly blurs the editor without a focus target. Reuse its hidden caret on refocus.
-      if (!event.relatedTarget || event.relatedTarget.closest?.(root.__codexPrismSidebar.switchTarget)) caret.suspend();
+      // Queueing and toolbar menus briefly blur the editor. Keep one hidden caret for refocus.
+      const next = event.relatedTarget;
+      if (!next || next.closest?.(root.__codexPrismSidebar.switchTarget) ||
+          next.closest?.('[data-composer-body]') === editor.closest('[data-composer-body]')) caret.suspend();
       else caret.teardown();
     }, capture);
     document.addEventListener('focusin', event => {

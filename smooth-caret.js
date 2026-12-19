@@ -368,8 +368,10 @@
             if (!prev || prev[2] !== h) cs.height = hs;
           }
           prevSt.set(caret, [x, y, h, empty]);
-          if (empty) setAttrIfChanged(caret, A_EMPTY, '1');
-          else rmAttr(caret, A_EMPTY);
+          // Check the placeholder once per caret update instead of matching :has() on every paragraph edit.
+          if (empty && (!focusedEditorOnly || ed.firstElementChild?.matches?.('.placeholder[data-placeholder]:only-child'))) {
+            setAttrIfChanged(caret, A_EMPTY, '1');
+          } else rmAttr(caret, A_EMPTY);
           setAttrIfChanged(caret, A_VIS, '1');
           setAttrIfChanged(ed, A_CARET, '1');
           const now = Date.now(), ms = isTyping ? 420 : prev && moved && now - blinkAt >= 60 ? 220 : 0;

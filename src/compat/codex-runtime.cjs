@@ -73,7 +73,6 @@
     max: 1.8, ultra: 1.5, persistent: 1.25,
   }));
   const expandedNativePopover = '[aria-expanded="true"]:is([aria-haspopup]:not([aria-haspopup="false"]), [data-selected-reasoning-effort])';
-  const modelMenuAttribute = 'data-prism-codex-model-menu';
   const localThreadId = root.__codexPrismLocalThreadId;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const fiveHours = 300;
@@ -127,9 +126,7 @@
     }
     const menu = event.target?.closest?.('[role="menu"]');
     if (!menu?.querySelector(modelPickerSelector)) return;
-    setAttr(menu, modelMenuAttribute, '');
     telemetry?.dismissCards();
-    syncEffortAnimation();
   }
   function onNativeComposerControl(event) {
     const control = event.target?.closest?.('button, [role="button"]');
@@ -328,17 +325,19 @@
 
   function syncEffortAnimation(model = state?.model) {
     const tier = model?.getAttribute('data-selected-reasoning-effort') || 'medium';
-    const period = effortStarPeriods.get(tier) ?? effortStarPeriods.get('medium');
     for (const slider of document.querySelectorAll(effortSliderSelector)) {
       if (get('effortSliderModule') === 'off') slider.removeAttribute('data-prism-codex-effort');
       else setAttr(slider, 'data-prism-codex-effort', tier);
-      const track = slider.querySelector('.Range-CJS9gM');
-      const animation = track?.getAnimations({ subtree: true })
-        .find(item => item.animationName === 'prism-effort-stars');
-      if (animation) {
+      // Avoid forcing layout during native menu focus.
+      requestAnimationFrame(() => {
+        if (destroyed || !slider.isConnected || slider.getAttribute('data-prism-codex-effort') !== tier) return;
+        const period = effortStarPeriods.get(tier) ?? effortStarPeriods.get('medium');
+        const animation = slider.querySelector('.Range-CJS9gM')?.getAnimations({ subtree: true })
+          .find(item => item.animationName === 'prism-effort-stars');
+        if (!animation) return;
         const rate = animation.effect.getTiming().duration / (period * 1000);
         if (animation.playbackRate !== rate) animation.updatePlaybackRate(rate);
-      }
+      });
     }
   }
   const onReducedMotionChange = () => applyPreferences();
@@ -586,10 +585,6 @@
     settings.sync();
     settings.syncWallpaperWorkspace();
     const next = resolveHost();
-    if (next?.model?.getAttribute('aria-expanded') === 'true') {
-      const panel = document.querySelector(modelPickerSelector);
-      setAttr(panel?.closest('[role="menu"]'), modelMenuAttribute, '');
-    }
     syncEffortAnimation(next?.model);
     const changed = next?.composer !== state?.composer || next?.toolbar !== state?.toolbar ||
       next?.surface !== state?.surface || next?.shell !== state?.shell || next?.trailing !== state?.trailing ||
@@ -757,7 +752,6 @@
       document.removeEventListener('scroll', scheduleStatisticsPlacement, true);
       window.removeEventListener('resize', scheduleStatisticsPlacement);
       reducedMotion.removeEventListener('change', onReducedMotionChange);
-      for (const menu of document.querySelectorAll(`[${modelMenuAttribute}]`)) menu.removeAttribute(modelMenuAttribute);
       for (const slider of document.querySelectorAll(effortSliderSelector)) slider.removeAttribute('data-prism-codex-effort');
       releaseVisuals();
       pets.destroy();

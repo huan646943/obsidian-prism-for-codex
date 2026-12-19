@@ -885,6 +885,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return value;
   };
   await evaluate('fixture.effortMenu()');
+  assert.equal(await evaluate("getComputedStyle(document.getElementById('effort-menu')).borderRadius"), '13px');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-model-picker-view]')).borderRadius"), '0px');
   const periods = [8.6, 7.2, 5.6, 3.4, 2.25, 1.8, 1.5, 1.25];
   const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'];
   for (let i = 0; i < levels.length; i++) {
@@ -2056,6 +2058,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   for (const [palette, expected] of [['warm', 'warm'], ['host', 'obsidian'], ['obsidian', 'obsidian']]) {
     assert.equal(await pick('palette', palette), true);
     assert.equal(await themeAttr('data-prism-codex'), expected);
+    const filter = await cssValue('[data-prism-codex-composer]', 'backdrop-filter');
+    assert.equal(filter === 'none', palette === 'host' && await themeAttr('data-ag-cs-perf-mode') !== 'quality');
     assert.equal(await cssValue(shell, 'background-color'), {
       warm: 'rgb(20, 20, 19)', host: 'rgb(25, 25, 25)', obsidian: 'rgb(14, 14, 17)',
     }[palette]);
@@ -2712,17 +2716,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await click(`document.querySelector(${selector})`);
     await checkCaret(true);
     if (view === 'conversation') {
-      const focusTransfer = await evaluate(`(() => {
-        const caret = ${overlay};
-        const destination = document.querySelector('[data-sidebar-destination]');
-        destination.focus();
-        const suspended = caret.isConnected && !caret.hasAttribute('data-ag-cs-caret-visible');
-        document.querySelector(${selector}).focus();
-        return suspended;
-      })()`);
-      assert.equal(focusTransfer, true, 'sidebar focus hides the caret without rebuilding its editor');
-      await checkCaret(true);
-      assert.equal(await evaluate(`document.querySelectorAll('${caretMarker}').length`), 1);
+      for (const target of ['[data-sidebar-destination]', '[data-composer-body] button[data-selected-reasoning-effort]']) {
+        const focusTransfer = await evaluate(`(() => {
+          const caret = ${overlay};
+          const destination = document.querySelector('${target}');
+          destination.focus();
+          const suspended = document.activeElement === destination && caret.isConnected &&
+            !caret.hasAttribute('data-ag-cs-caret-visible');
+          document.querySelector(${selector}).focus();
+          return suspended;
+        })()`);
+        assert.equal(focusTransfer, true, target + ' hides the caret without rebuilding its editor');
+        await checkCaret(true);
+        assert.equal(await evaluate(`document.querySelectorAll('${caretMarker}').length`), 1);
+      }
     }
     const emptyLine = await evaluate(`(() => {
       const p = document.querySelector(${selector}).firstElementChild;
@@ -3728,6 +3735,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.width = '240px'`);
     await waitFor(`document.querySelector('${leftEdge}').getBoundingClientRect().width === 282`,
       'resizing the sidebar extends the softening to its new edge');
+    assert.equal(await evaluate(`document.querySelector('${wallpaper}').style.getPropertyValue('--prism-wallpaper-measured-sidebar')`), '240px');
+    assert.equal(await evaluate(`document.querySelector('[data-prism-wallpaper-frame]').style.getPropertyValue('--prism-wallpaper-measured-sidebar')`), '');
     await evaluate(`document.querySelector('[data-app-shell-page-sidebar]').style.removeProperty('width')`);
     await evaluate(`(() => {
       const frame = document.querySelector('[data-prism-wallpaper-frame]');
@@ -3942,6 +3951,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       'the tint reaches the sidebar edge without a gradient or additional blur');
     await evaluate('Object.assign(document.querySelector("main").style, { left: "218px", width: "calc(100% - 218px)" })');
     await waitFor(`parseFloat(${sidebarTint}.width) === 218`, 'the tint follows a resized sidebar');
+    assert.equal(await evaluate(`document.querySelector('[data-prism-wallpaper-frame]').style.getPropertyValue('--prism-wallpaper-tint-width')`), '');
     await evaluate('document.querySelector("[data-sidebar-navigation-root]").remove(); document.querySelector("main").style.width = "calc(100% - 220px)"');
     await waitFor(`parseFloat(${sidebarTint}.width) === 0`, 'unknown or undocked layouts do not tint the reading area');
     await evaluate('document.querySelector("main").style.removeProperty("left"); document.querySelector("main").style.removeProperty("width")');

@@ -429,12 +429,14 @@
     const sidebarWidth = '--prism-wallpaper-measured-sidebar';
     const tintWidth = '--prism-wallpaper-tint-width';
     const sidebarSize = new ResizeObserver(entries => {
-      if (!frame) return;
+      // Inherited widths on the app frame restyle every cached chat on each resize.
+      const layer = document.getElementById('ag-prism-wallpaper-root');
+      if (!frame || layer?.parentElement !== frame) return;
       const entry = entries.find(item => item.target === sidebar);
       const width = entry && (entry.borderBoxSize[0]?.inlineSize ?? sidebar.offsetWidth);
       const tint = root.__codexPrismSidebar.tintWidth(frame, tintSurface);
-      if (entry) frame.style.setProperty(sidebarWidth, `${width}px`);
-      frame.style.setProperty(tintWidth, `${tint}px`);
+      if (entry) layer.style.setProperty(sidebarWidth, `${width}px`);
+      layer.style.setProperty(tintWidth, `${tint}px`);
     });
     const workspaceSelection = new MutationObserver(records => {
       if (records.some(({ target }) => target.closest(
@@ -542,21 +544,23 @@
           subtree: true, attributes: true, attributeFilter: ['aria-selected', 'data-tab-id'],
         });
         frame?.removeAttribute('data-prism-wallpaper-frame');
-        frame?.style.removeProperty(sidebarWidth);
-        frame?.style.removeProperty(tintWidth);
         frame = next;
         frame?.setAttribute('data-prism-wallpaper-frame', '');
         document.documentElement.toggleAttribute('data-prism-window-scope', Boolean(frame));
       }
       syncWorkspace();
+      if (!frame || !url) {
+        sidebarSize.disconnect();
+        sidebar = tintSurface = undefined;
+        return;
+      }
       const nextSidebar = root.__codexPrismSidebar.findPanel(frame);
       if (!frameChanged && nextSidebar === sidebar && surface === tintSurface) return;
       sidebarSize.disconnect();
       sidebar = nextSidebar;
       tintSurface = surface;
-      if (!sidebar) frame?.style.removeProperty(sidebarWidth);
-      if (!tintSurface) frame?.style.removeProperty(tintWidth);
-      for (const node of new Set([frame, sidebar, frame && tintSurface])) {
+      if (!sidebar) document.getElementById('ag-prism-wallpaper-root')?.style.removeProperty(sidebarWidth);
+      for (const node of new Set([frame, sidebar, tintSurface])) {
         if (node) sidebarSize.observe(node, { box: 'border-box' });
       }
     }

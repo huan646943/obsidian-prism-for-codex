@@ -39,7 +39,7 @@
     const cover = document.createElement('div');
     cover.setAttribute('aria-hidden', 'true');
     cover.setAttribute(attribute, '');
-    copyStyle(layer, cover, 'position top right bottom left z-index background-color overflow border-radius');
+    copyStyle(layer, cover, 'position top right bottom left z-index background-color overflow border-radius --prism-wallpaper-tint-width');
     cover.style.pointerEvents = 'none';
     copyStyle(media, canvas, 'position top right bottom left width height object-fit object-position opacity filter transform');
     cover.append(canvas);
