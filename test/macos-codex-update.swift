@@ -60,6 +60,50 @@ private struct CodexUpdateTest {
         }
         try require(!stage.pending, "Invalid downloads must remain unstaged.")
 
+        let domain = "org.prism-for-codex.fixture.\(UUID())"
+        let prefs = UserDefaults(suiteName: domain)!
+        defer { prefs.removePersistentDomain(forName: domain) }
+        let envelope = stage.directory.appendingPathComponent(CodexUpdateManifest.manifestName)
+        let image = stage.directory.appendingPathComponent(CodexUpdateManifest.packageName)
+        let equal = try signed(version: oldVersion, package: package, key: key)
+        let startup = CodexUpdateController(stage: stage, preferences: prefs) {
+            throw FixtureError.expectation("A stale update must never start an installation.")
+        }
+        func seed(_ data: Data) throws {
+            try stage.store(manifest, package: package)
+            try data.write(to: envelope, options: .atomic)
+            stage.recordFailure()
+        }
+        try seed(downgrade)
+        prefs.set(true, forKey: "manualApply")
+        let initial = startup.accept([])
+        try require(initial.phase == "idle" && !stage.pending && !stage.failed && !prefs.bool(forKey: "manualApply") &&
+                    !FileManager.default.fileExists(atPath: image.path), "An older cached release survived startup.")
+        try seed(equal)
+        let retry = startup.accept(["install"])
+        try require(retry.phase == "idle" && !stage.pending && !stage.failed, "Retry must not install the current version.")
+        stage.recordFailure()
+        try stage.reconcile()
+        try require(!stage.failed, "An orphaned failure marker survived.")
+        try seed(rogue)
+        try rejects("A foreign signature was trusted during cleanup.") { try stage.reconcile() }
+        try stage.store(manifest, package: package)
+        try invalidPackage.write(to: image)
+        try rejects("A corrupted staged DMG reached installation.") {
+            try stage.apply { _ in fatalError("unverified install") }
+        }
+        try seed(equal)
+        var busy = true
+        let restarting = CodexUpdateController(stage: stage, preferences: prefs, reconcile: {
+            if busy { throw LauncherDeployment.InstallationBusy() }
+            try stage.reconcile()
+        }) {}
+        _ = restarting.accept(["auto-off"])
+        try require(stage.pending, "Cleanup must wait for an active installation.")
+        busy = false
+        restarting.tick()
+        try require(!stage.pending && !stage.failed, "Cleanup did not resume when the lock became available.")
+        prefs.removeObject(forKey: "automatic")
         let applications = directory.appendingPathComponent("Applications")
         var executable: URL?
         try LauncherDeployment.install(from: oldApp, in: applications) { executable = $0 }
@@ -82,9 +126,6 @@ private struct CodexUpdateTest {
                     "Registration failure must restore the working bundle and keep the update.")
         stage.recordFailure()
 
-        let domain = "org.prism-for-codex.fixture.\(UUID())"
-        let prefs = UserDefaults(suiteName: domain)!
-        defer { prefs.removePersistentDomain(forName: domain) }
         var applied = 0
         let controller = CodexUpdateController(stage: stage, preferences: prefs) {
             try stage.apply { bundle in
@@ -111,7 +152,11 @@ private struct CodexUpdateTest {
         let lock = directory.appendingPathComponent("installation.lock")
         let overlapRejected = try await overlapUsesSameLock(lock)
         try require(overlapRejected, "A different installation operation must not enter while recovery owns its lock.")
-        print("PASS: trusted manifest, bad key, hash mismatch, wrong tag, downgrade, recovery deferral, Codex-open install, exactly once, rollback")
+        try seed(downgrade)
+        let checked = controller.accept(["check"])
+        try require(checked.phase == "checking" && !stage.failed && !stage.pending,
+                    "An obsolete update blocked an explicit check.")
+        print("PASS: stale and equal cache, lock race, retry, explicit check, trusted manifest, bad key, hash mismatch, wrong tag, downgrade, recovery deferral, Codex-open install, exactly once, rollback")
     }
 
     @MainActor

@@ -124,6 +124,8 @@ func updateController(for installation: Installation) throws -> CodexUpdateContr
     }
     return CodexUpdateController(stage: stage, preferences: preferences, store: { manifest, bytes in
         try LauncherDeployment.withInstallationLock(at: installation.lock) { try stage.store(manifest, package: bytes) }
+    }, reconcile: {
+        try LauncherDeployment.withInstallationLock(at: installation.lock) { try stage.reconcile() }
     }) {
         let options = NSWorkspace.OpenConfiguration()
         options.activates = false

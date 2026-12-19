@@ -36,17 +36,20 @@ struct CodexUpdateManifest: Decodable, Sendable {
         let signature: Data
     }
 
+    struct Obsolete: Error {}
+
     static func verify(_ data: Data, key: Curve25519.Signing.PublicKey,
                        newerThan current: CodexUpdateVersion, expected: CodexUpdateVersion? = nil) throws -> Self {
         let envelope = try JSONDecoder().decode(Envelope.self, from: data)
         guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw failure("invalid-signature") }
         let manifest = try JSONDecoder().decode(Self.self, from: envelope.payload)
-        guard let version = CodexUpdateVersion(manifest.version), version > current,
+        guard let version = CodexUpdateVersion(manifest.version),
               expected == nil || version == expected, manifest.file == packageName,
               (1...maxPackageBytes).contains(manifest.size),
               manifest.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
             throw failure("invalid-manifest")
         }
+        guard version > current else { throw Obsolete() }
         return manifest
     }
 
@@ -158,10 +161,29 @@ struct CodexUpdateStage {
         try? FileManager.default.removeItem(at: failure)
     }
 
-    func apply(install: (URL) throws -> Void) throws {
+    // A manual upgrade can leave a signed update for the same or an older build.
+    // Only inspect the manifest here. The installer still verifies the DMG before mounting.
+    @discardableResult
+    func reconcile() throws -> CodexUpdateManifest? {
+        guard pending || failed else { return nil }
         try prepare()
+        guard pending else { clear(); return nil }
         let signed = try read(envelope, maximum: 16 * 1024)
-        let manifest = try CodexUpdateManifest.verify(signed, key: key, newerThan: current)
+        do {
+            return try CodexUpdateManifest.verify(signed, key: key, newerThan: current)
+        } catch is CodexUpdateManifest.Obsolete {
+            clear()
+            return nil
+        }
+    }
+
+    private func clear() {
+        // Never recursively remove a directory at a cache file path.
+        for file in [envelope, package, failure] { _ = unlink(file.path) }
+    }
+
+    func apply(install: (URL) throws -> Void) throws {
+        guard let manifest = try reconcile() else { return }
         let bytes = try read(package, maximum: manifest.size)
         try manifest.validate(bytes)
         // Mount the same verified bytes, independent of the pending file.
@@ -179,16 +201,16 @@ struct CodexUpdateStage {
             throw CodexUpdateManifest.failure("bundle-version-mismatch")
         }
         try install(bundle)
-        try? FileManager.default.removeItem(at: envelope)
-        try? FileManager.default.removeItem(at: package)
+        clear()
     }
 
     func recordFailure() {
+        guard (try? prepare()) != nil else { return }
         try? Data().write(to: failure, options: .atomic)
     }
 
     func retry() throws {
-        if failed { try FileManager.default.removeItem(at: failure) }
+        if failed && unlink(failure.path) != 0 && errno != ENOENT { throw CodexUpdateManifest.failure("invalid-failure-marker") }
     }
 
     private func prepare() throws {
@@ -235,6 +257,8 @@ final class CodexUpdateController {
     private let source = CodexUpdateSource()
     private let startApply: () async throws -> Void
     private let store: (Data, Data) throws -> Void
+    private let reconcile: () throws -> Void
+    private var needsReconcile = true
     private let clock = ContinuousClock()
     private var nextCheck: ContinuousClock.Instant?
     private var nextApply: ContinuousClock.Instant?
@@ -243,11 +267,12 @@ final class CodexUpdateController {
     private var phase = "idle"
 
     init(stage: CodexUpdateStage, preferences: UserDefaults, store: ((Data, Data) throws -> Void)? = nil,
-         startApply: @escaping () async throws -> Void) {
+         reconcile: (() throws -> Void)? = nil, startApply: @escaping () async throws -> Void) {
         self.stage = stage
         self.preferences = preferences
         // Automatic updates are on by default; an explicit user "auto-off" still wins.
         preferences.register(defaults: ["automatic": true])
+        self.reconcile = reconcile ?? { try stage.reconcile() }
         self.startApply = startApply
         self.store = store ?? { try stage.store($0, package: $1) }
     }
@@ -255,7 +280,25 @@ final class CodexUpdateController {
     private var automatic: Bool { preferences.bool(forKey: "automatic") }
     private var manualApply: Bool { preferences.bool(forKey: "manualApply") }
 
+    private func reconcileIfNeeded() {
+        guard needsReconcile, work == nil else { return }
+        do {
+            if stage.pending || stage.failed { try reconcile() }
+        } catch is LauncherDeployment.InstallationBusy {
+            return // A newly launched watcher can start before the installer releases its lock.
+        } catch {
+            stage.recordFailure()
+        }
+        needsReconcile = false
+        if !stage.pending {
+            if manualApply { preferences.removeObject(forKey: "manualApply") }
+            if phase == "apply-failed" || phase == "staged" { phase = "idle" }
+        }
+    }
+
     func accept(_ commands: [String]) -> Status {
+        if commands.contains("check") || commands.contains("install") { needsReconcile = true }
+        reconcileIfNeeded()
         for command in commands {
             switch command {
             case "auto-on":
@@ -263,7 +306,7 @@ final class CodexUpdateController {
                 nextCheck = nil
             case "auto-off":
                 preferences.set(false, forKey: "automatic")
-            case "check": if !stage.pending { run(download: automatic) }
+            case "check": if !stage.pending || stage.failed { run(download: automatic) }
             case "install":
                 if stage.pending {
                     do {
@@ -281,7 +324,8 @@ final class CodexUpdateController {
     }
 
     func tick(canApply: Bool = true) {
-        guard work == nil else { return }
+        reconcileIfNeeded()
+        guard work == nil, !needsReconcile else { return }
         if stage.pending && !stage.failed && (automatic || manualApply),
            canApply,
            nextApply.map({ clock.now >= $0 }) ?? true {
