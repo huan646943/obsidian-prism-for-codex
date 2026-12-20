@@ -274,8 +274,14 @@
     const listeners = new AbortController();
     const capture = { capture: true, passive: true, signal: listeners.signal };
     let observedEditor, nativeMode;
-    const editorObserver = new MutationObserver(() => {
+    const editorObserver = new MutationObserver(records => {
       if (!observedEditor) return;
+      // A host redraw can remove the overlay while the editor still hides its native caret.
+      if (records.some(r => r.target === observedEditor.parentElement &&
+          [...r.removedNodes].some(node => node.classList?.contains('ag-cs-smooth-caret')))) {
+        caret.suspend();
+        if (caretEnabled()) caret.queue(false, false, true);
+      }
       const useNative = Boolean(usesNativeCaret(observedEditor));
       if (useNative === nativeMode) return;
       nativeMode = useNative;
@@ -288,6 +294,7 @@
       observedEditor = editor;
       if (!editor) return;
       nativeMode = Boolean(usesNativeCaret(editor));
+      if (editor.parentElement) editorObserver.observe(editor.parentElement, { childList: true });
       editorObserver.observe(editor, { childList: true, subtree: true, attributes: true,
         attributeFilter: [...completionAttributes, 'aria-activedescendant', 'aria-controls', 'aria-expanded'],
       });
@@ -337,6 +344,14 @@
       if (!editor || !caretEnabled()) return;
       observeEditor(editor);
       caret.queue(false, false, true);
+    }, capture);
+    // Native block merges may consume deletion without dispatching input.
+    document.addEventListener('keydown', event => {
+      if ((event.key === 'Backspace' || event.key === 'Delete') && !event.isComposing &&
+          observedEditor?.contains(event.target) && caretEnabled()) {
+        caret.invalidateSelection();
+        caret.queue(true);
+      }
     }, capture);
     document.addEventListener('input', event => {
       if (observedEditor?.contains(event.target) && caretEnabled()) caret.queue(true);

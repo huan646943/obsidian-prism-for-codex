@@ -2758,6 +2758,22 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.equal(await cssValue(caretMarker, 'box-shadow'), 'none');
     assert.equal(await cssValue(caretMarker, 'pointer-events'), 'none');
     assert.equal(await cssValue(caretMarker, 'z-index'), '-1');
+    // Codex can handle a deletion in keydown without emitting input or moving the selection.
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    for (const name of ['Backspace', 'Delete']) {
+      const recovered = await evaluate(`(async () => {
+        const editor = document.querySelector(${selector});
+        const caret = ${overlay};
+        caret.removeAttribute('data-ag-cs-caret-typing');
+        editor.dispatchEvent(new KeyboardEvent('keydown', { key: '${name}', bubbles: true }));
+        await new Promise(requestAnimationFrame);
+        return caret.hasAttribute('data-ag-cs-caret-typing') && getComputedStyle(caret).opacity === '1';
+      })()`);
+      assert.ok(recovered, name + ' restores a solid caret even without input or selectionchange');
+    }
+    await evaluate(`(${overlay}).remove()`);
+    await checkCaret(true);
+
     await key('ArrowLeft', 37);
     assert.equal(await evaluate('getSelection().anchorOffset'), 10);
     await delay(80);
