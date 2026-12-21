@@ -276,6 +276,7 @@ html[data-prism-codex] :is(
   border-radius: 13px;
   box-shadow: var(--prism-menu-shadow, inset 0 1px 0 #ebf3ff1d, 0 20px 46px -14px #000000b3);
   backdrop-filter: blur(16px) saturate(140%);
+  &[role=menu][data-state=open] { opacity: 1 !important; }
 }
 html[data-prism-codex] [data-model-picker-view] :is([role="menuitemradio"], [role="option"], [role="menuitem"]) {
   border-radius: 8px;
@@ -286,7 +287,7 @@ html[data-prism-codex] [data-model-picker-view] :is([aria-checked="true"], [aria
 html[data-prism-codex] [data-model-picker-view] [data-highlighted]:not([aria-disabled="true"]) {
   background-color: color-mix(in srgb, var(--prism-accent) 12%, var(--prism-pill));
 }
-/* Codex positions the range. The adapter matches the Prism particle speed to its selected tier. */
+/* Star speed follows the selected tier. */
 html[data-prism-codex]:not([data-prism-codex-effort-module="off"]) [data-model-picker-power-slider] .Range-CJS9gM {
   background-image: linear-gradient(90deg, #547bd9, #9333ea 72%, #ab63ee);
   box-shadow: inset 0 1px 1px #ffffff30;

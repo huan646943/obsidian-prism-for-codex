@@ -887,6 +887,18 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate('fixture.effortMenu()');
   assert.equal(await evaluate("getComputedStyle(document.getElementById('effort-menu')).borderRadius"), '13px');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-model-picker-view]')).borderRadius"), '0px');
+  const menuOpacity = await evaluate(`(() => {
+    const menu = document.getElementById('effort-menu');
+    menu.style.opacity = '0.25';
+    menu.dataset.state = 'open';
+    const open = getComputedStyle(menu).opacity;
+    menu.dataset.state = 'closed';
+    const closed = getComputedStyle(menu).opacity;
+    delete menu.dataset.state;
+    menu.style.removeProperty('opacity');
+    return [open, closed];
+  })()`);
+  assert.deepEqual(menuOpacity, ['1', '0.25'], 'only the open model menu overrides the host fade');
   const periods = [8.6, 7.2, 5.6, 3.4, 2.25, 1.8, 1.5, 1.25];
   const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'];
   for (let i = 0; i < levels.length; i++) {
