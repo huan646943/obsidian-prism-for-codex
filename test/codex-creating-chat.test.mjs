@@ -887,6 +887,20 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
   await evaluate('fixture.effortMenu()');
   assert.equal(await evaluate("getComputedStyle(document.getElementById('effort-menu')).borderRadius"), '13px');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-model-picker-view]')).borderRadius"), '0px');
+  const highlights = await evaluate(`(() => {
+    const slider = document.querySelector('[data-model-picker-power-slider]');
+    const control = document.createElement('div');
+    control.setAttribute('role', 'menuitem');
+    control.setAttribute('data-highlighted', '');
+    control.setAttribute('data-reasoning-slider', 'true');
+    const item = control.cloneNode();
+    item.removeAttribute('data-reasoning-slider');
+    slider.append(control);
+    slider.parentElement.append(item);
+    return [control, item].map(el => getComputedStyle(el).backgroundColor);
+  })()`);
+  assert.equal(highlights[0], 'rgba(0, 0, 0, 0)', 'focus must not tint the reasoning track');
+  assert.notEqual(highlights[1], highlights[0], 'other model items keep their highlight');
   const menuOpacity = await evaluate(`(() => {
     const menu = document.getElementById('effort-menu');
     menu.style.opacity = '0.25';
@@ -2770,6 +2784,12 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     assert.equal(await cssValue(caretMarker, 'box-shadow'), 'none');
     assert.equal(await cssValue(caretMarker, 'pointer-events'), 'none');
     assert.equal(await cssValue(caretMarker, 'z-index'), '-1');
+    // Attachment previews change parent padding without changing the draft or selection.
+    for (const padding of ['14px', '0px', '14px', '']) {
+      await evaluate(`document.querySelector(${selector}).parentElement.style.paddingTop = '${padding}'`);
+      await waitFor(`Math.abs((${overlay})?.getBoundingClientRect().top -
+        getSelection().getRangeAt(0).getBoundingClientRect().top) <= 1`, 'caret follows attachment layout at ' + padding);
+    }
     // Codex can handle a deletion in keydown without emitting input or moving the selection.
     await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     for (const name of ['Backspace', 'Delete']) {

@@ -276,7 +276,7 @@
     let observedEditor, nativeMode;
     const editorObserver = new MutationObserver(records => {
       if (!observedEditor) return;
-      // A host redraw can remove the overlay while the editor still hides its native caret.
+      // Restore the native caret if a redraw removes the overlay.
       if (records.some(r => r.target === observedEditor.parentElement &&
           [...r.removedNodes].some(node => node.classList?.contains('ag-cs-smooth-caret')))) {
         caret.suspend();
@@ -288,13 +288,19 @@
       caret.invalidateSelection();
       caret.queue(false, true);
     });
+    // Attachments can shift text without moving the selection.
+    const caretResize = new ResizeObserver(() => caret.queue(false, false, true));
     function observeEditor(editor) {
       if (editor === observedEditor) return;
       editorObserver.disconnect();
+      caretResize.disconnect();
       observedEditor = editor;
       if (!editor) return;
       nativeMode = Boolean(usesNativeCaret(editor));
-      if (editor.parentElement) editorObserver.observe(editor.parentElement, { childList: true });
+      if (editor.parentElement) {
+        editorObserver.observe(editor.parentElement, { childList: true });
+        caretResize.observe(editor.parentElement, { box: 'border-box' });
+      }
       editorObserver.observe(editor, { childList: true, subtree: true, attributes: true,
         attributeFilter: [...completionAttributes, 'aria-activedescendant', 'aria-controls', 'aria-expanded'],
       });

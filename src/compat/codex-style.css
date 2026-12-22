@@ -284,10 +284,9 @@ html[data-prism-codex] [data-model-picker-view] :is([role="menuitemradio"], [rol
 html[data-prism-codex] [data-model-picker-view] :is([aria-checked="true"], [aria-selected="true"], [data-state="checked"]) {
   background-color: var(--prism-pill);
 }
-html[data-prism-codex] [data-model-picker-view] [data-highlighted]:not([aria-disabled="true"]) {
+html[data-prism-codex] [data-model-picker-view] [data-highlighted]:not([aria-disabled="true"], [data-reasoning-slider]) {
   background-color: color-mix(in srgb, var(--prism-accent) 12%, var(--prism-pill));
 }
-/* Star speed follows the selected tier. */
 html[data-prism-codex]:not([data-prism-codex-effort-module="off"]) [data-model-picker-power-slider] .Range-CJS9gM {
   background-image: linear-gradient(90deg, #547bd9, #9333ea 72%, #ab63ee);
   box-shadow: inset 0 1px 1px #ffffff30;
