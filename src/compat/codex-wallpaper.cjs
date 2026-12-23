@@ -184,15 +184,15 @@
         color-mix(in srgb, var(--prism-content) 22%, transparent),
         color-mix(in srgb, var(--prism-content) 38%, transparent));
     }
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] :is(
-      [data-app-shell-surface-backing], [data-app-shell-workspace], [data-app-shell-main-content-layout],
-      [data-app-shell-main-surface], [data-includes-composer]
-    ):not([data-prism-codex-surface="conversation"]) {
-      background: transparent !important;
-    }
-    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame]
-      [data-app-shell-main-surface] [class~="electron:before:bg-surface"]::before {
-      background: transparent !important;
+    html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] {
+      & :is(
+        [data-app-shell-surface-backing], [data-app-shell-workspace], [data-app-shell-main-content-layout],
+        [data-app-shell-main-surface], [data-includes-composer]
+      ):not([data-prism-codex-surface="conversation"]),
+      & [data-app-shell-surface-backing]::before, & [data-app-shell-surface-backing]::after,
+      & [data-app-shell-main-surface] [class~="electron:before:bg-surface"]::before {
+        background: transparent !important;
+      }
     }
     html[data-prism-codex]:is([data-ag-prism-wallpaper="on"], [data-prism-codex-wallpaper-swap]) [data-prism-wallpaper-frame] [data-prism-codex-surface="conversation"] {
       background: linear-gradient(to bottom,

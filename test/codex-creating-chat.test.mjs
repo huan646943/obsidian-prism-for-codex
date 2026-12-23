@@ -3670,6 +3670,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
       styles.textContent = \`
         html[data-theme] [data-app-shell-frame] [data-app-shell-main-surface] { background: #171717 !important; }
         [data-app-shell-main-content-layout] { position: relative; isolation: isolate; height: 100%; }
+        [data-app-shell-surface-backing]::before, [data-app-shell-surface-backing]::after {
+          content: ''; position: absolute; inset: 0; background: #171717;
+        }
         [data-app-shell-main-content-layout]::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #171717; }
       \`;
       document.head.append(styles);
@@ -3831,6 +3834,9 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await closeSettings();
     assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgba(0, 0, 0, 0)',
       'the macOS conversation backing no longer hides the wallpaper');
+    const backingColors = `['::before', '::after'].map(pseudo =>
+      getComputedStyle(document.querySelector('[data-app-shell-surface-backing]'), pseudo).backgroundColor)`;
+    assert.deepEqual(await evaluate(backingColors), Array(2).fill('rgba(0, 0, 0, 0)'));
     assert.match(await cssValue('[data-app-shell-page-sidebar]', 'background-image'), /^linear-gradient/);
     assert.match(await cssValue('[data-prism-codex-surface="conversation"]', 'background-image'), /^linear-gradient/);
     assert.equal(await cssValue('[data-app-shell-main-surface]', 'background-color'), 'rgba(0, 0, 0, 0)');
@@ -3924,6 +3930,7 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     await waitFor(wallpaperReady('conversation'), 'disabling full-window mode returns the wallpaper to the conversation');
     assert.equal(await cssValue('[data-app-shell-main-surface]', 'background-color'), 'rgb(23, 23, 23)', 'the host fill is restored');
     assert.equal(await cssValue('[data-app-shell-surface-backing]', 'background-color'), 'rgb(23, 23, 23)');
+    assert.deepEqual(await evaluate(backingColors), Array(2).fill('rgb(23, 23, 23)'));
     assert.equal(await evaluate(backingFill), 'rgb(23, 23, 23)', 'window scope off restores the new tab backing');
     await click(wallpaperOption('useWallpaperAccent'));
     await waitFor('!document.documentElement.hasAttribute("data-prism-wallpaper-accent")', 'turning off image colors restores the previous accent');
