@@ -173,7 +173,6 @@
   // @host-compat Codex navigation rail, separate from the project and chat list.
   const navigationRail = '[data-app-navigation-rail]';
   const settingsTrigger = '[data-prism-codex-settings-trigger]';
-  const usageLabels = ['Usage', '用量', 'Utilisation'];
   const extraNavigation = '[data-app-navigation-rail] :is([data-sidebar-destination="builtin:automations"],[data-sidebar-destination="builtin:customize"],[data-sidebar-destination="builtin:sites"],[data-sidebar-destination="builtin:pull-requests"])';
   const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
   let stored;
@@ -608,11 +607,9 @@
     function syncSettingsEntry(shell, sidebar, navigation) {
       const candidate = shell?.querySelector(navigationRail);
       const rail = candidate?.checkVisibility({ visibilityProperty: true }) ? candidate : null;
-      const usageScope = rail ?? navigation;
-      const quota = usageScope?.querySelector(root.__codexPrismSidebar.usageTrack)?.closest('button[aria-haspopup="menu"]') ??
-        [...usageScope?.querySelectorAll('button[aria-haspopup="menu"][aria-label]') || []]
-          .find(control => usageLabels.includes(control.getAttribute('aria-label')));
-      const parent = quota?.parentElement ?? rail ?? navigation ?? sidebar;
+      const quota = root.__codexPrismSidebar.findUsage(rail ?? navigation);
+      const dock = quota?.parentElement ?? rail ?? root.__codexPrismSidebar.findProfileToolbar(navigation);
+      const parent = dock ?? navigation ?? sidebar;
       if (!parent) {
         button.remove();
         return;
@@ -623,7 +620,7 @@
         parent.insertBefore(button, quota ?? null);
         if (focused && !button.disabled) button.focus({ preventScroll: true });
       }
-      button.toggleAttribute('data-prism-codex-settings-docked', Boolean(rail || quota));
+      button.toggleAttribute('data-prism-codex-settings-docked', Boolean(dock));
     }
     const sidebarRunning = root.__codexPrismCreateSidebarRunning(wallpaper.setBackgroundTask);
     function sync() {

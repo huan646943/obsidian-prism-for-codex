@@ -1717,6 +1717,8 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     navigation.append(...sidebar.querySelectorAll('[data-app-action-sidebar-thread-row]'));
     const footer = document.createElement('div');
     footer.style.cssText = 'display:flex;align-items:center;gap:4px';
+    footer.className = 'h-toolbar';
+    footer.innerHTML = '<div class="sidebar-item" style="flex:1"><button aria-haspopup="menu">Profile</button></div>';
     footer.append(quota);
     navigation.append(footer);
     sidebar.append(navigation);
@@ -1736,6 +1738,13 @@ test('Codex preserves chat creation, shared statistics, and effort motion throug
     return entry === samePrismEntry && entry.nextElementSibling === quota && a.right < b.left &&
       Math.abs(a.top - b.top) < 1 && fixtureObservedSidebar === nav;
   })()`), true, 'new shell docks settings in the native footer and observes only navigation');
+  await evaluate(`window.savedQuota = (${railQuota}); savedQuota.remove(); window.__codexPrism.refresh()`);
+  assert.equal(await evaluate(`samePrismEntry.parentElement.matches('.h-toolbar') &&
+    samePrismEntry.previousElementSibling.matches('.sidebar-item') &&
+    samePrismEntry.hasAttribute('data-prism-codex-settings-docked')`), true,
+    'without usage, settings stays beside the profile instead of adding a sidebar row');
+  await evaluate(`samePrismEntry.parentElement.append(savedQuota); window.__codexPrism.refresh()`);
+  assert.equal(await evaluate('samePrismEntry.nextElementSibling === savedQuota'), true);
   await evaluate(`(() => {
     const sidebar = document.querySelector('[data-app-shell-left-panel-appearance]');
     const frame = sidebar.parentElement, main = frame.querySelector('main');

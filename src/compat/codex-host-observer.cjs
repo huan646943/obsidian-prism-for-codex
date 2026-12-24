@@ -5,10 +5,19 @@
   const leftPanel = '[data-app-shell-left-panel-appearance]';
   const sidebarNavigation = '[data-sidebar-navigation-root]';
   const usageTrack = 'path[stroke="var(--color-usage-meter-track)"]';
+  const usageLabels = ['Usage', '用量', 'Utilisation'];
+  const profileMenu = '.sidebar-item button[aria-haspopup="menu"]';
   globalThis.__codexPrismSidebar = {
     navigation: sidebarNavigation,
     switchTarget: '[data-app-action-sidebar-thread-row], [data-sidebar-destination]',
-    usageTrack,
+    findUsage(scope) {
+      return scope?.querySelector(usageTrack)?.closest('button[aria-haspopup="menu"]') ??
+        [...scope?.querySelectorAll('button[aria-haspopup="menu"][aria-label]') || []]
+          .find(control => usageLabels.includes(control.getAttribute('aria-label')));
+    },
+    findProfileToolbar(navigation) {
+      return navigation?.querySelector('.h-toolbar ' + profileMenu)?.closest('.h-toolbar');
+    },
     tintWidth(frame, tintSurface) {
       const nav = frame.querySelector(`${sidebarNavigation}, ${leftPanel}`);
       const bounds = frame.getBoundingClientRect();
@@ -47,7 +56,7 @@
 
   globalThis.__codexPrismObserveHost = ({ getHost, hostAnchors, threadSelector, editorSelector, refresh }) => {
     const sidebarRoots = `${hostAnchors}, ${leftPanel}, ${sidebarNavigation}`;
-    const sidebarDockAnchors = `${sidebarRoots}, ${usageTrack}`;
+    const sidebarDockAnchors = `${sidebarRoots}, ${usageTrack}, .h-toolbar`;
     let frame = 0;
     let candidate = null;
     let deferred;
